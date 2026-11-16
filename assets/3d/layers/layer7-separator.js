@@ -30,12 +30,18 @@ export function createLayer7(dimensions = { width: 4.8, depth: 2.2, height: 1.1 
   chAMesh.position.set(-W / 4, 0, 0);
   group.add(chAMesh);
 
+  // Wireframe edge outlines for technical CAD clarity
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.4 });
+  const chAEdges = new THREE.LineSegments(new THREE.EdgesGeometry(chAGeom), edgeMat);
+  chAEdges.position.copy(chAMesh.position);
+  group.add(chAEdges);
+
   // 3 Vertical Baffles inside Chamber A
   const baffleMat = new THREE.MeshStandardMaterial({
-    color: '#38BDF8',
+    color: '#0284C7',
     transparent: true,
-    opacity: 0.65,
-    roughness: 0.3
+    opacity: 0.75,
+    roughness: 0.2
   });
   const baffleSpacing = chAWidth / 4;
   for (let i = 0; i < 3; i++) {
@@ -50,13 +56,13 @@ export function createLayer7(dimensions = { width: 4.8, depth: 2.2, height: 1.1 
   }
 
   // Golden floating oil film in compartment 1 (simulated free-phase hydrocarbons)
-  const oilGeom = new THREE.BoxGeometry(baffleSpacing - 0.05, 0.05, D - 0.1);
+  const oilGeom = new THREE.BoxGeometry(baffleSpacing - 0.05, 0.06, D - 0.1);
   const oilMat = new THREE.MeshStandardMaterial({
     color: '#EAB308',
-    roughness: 0.1,
-    metalness: 0.2,
+    roughness: 0.15,
+    metalness: 0.3,
     transparent: true,
-    opacity: 0.8
+    opacity: 0.85
   });
   const oilMesh = new THREE.Mesh(oilGeom, oilMat);
   oilMesh.position.set(-W / 2 + baffleSpacing / 2, H / 2 - 0.06, 0);
@@ -70,6 +76,18 @@ export function createLayer7(dimensions = { width: 4.8, depth: 2.2, height: 1.1 
   const chBMesh = new THREE.Mesh(chBGeom, acrylicMat);
   chBMesh.position.set(W / 4 + 0.1, 0.02, 0);
   group.add(chBMesh);
+
+  const chBEdges = new THREE.LineSegments(new THREE.EdgesGeometry(chBGeom), edgeMat);
+  chBEdges.position.copy(chBMesh.position);
+  group.add(chBEdges);
+
+  // Suction outlet nozzle at base of Chamber B for wash bay pump
+  const nozzleGeom = new THREE.CylinderGeometry(0.08, 0.08, 0.3, 16);
+  nozzleGeom.rotateZ(Math.PI / 2);
+  const nozzleMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.6, roughness: 0.3 });
+  const nozzleMesh = new THREE.Mesh(nozzleGeom, nozzleMat);
+  nozzleMesh.position.set(W / 2 + 0.25, -H * 0.38, 0);
+  group.add(nozzleMesh);
 
   // Clarified water body inside Chamber B (crystal-clear aqua-teal)
   const waterGeom = new THREE.BoxGeometry(chBWidth - 0.08, H * 0.82, D - 0.08);

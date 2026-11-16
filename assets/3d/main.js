@@ -17,6 +17,7 @@ import { createContainmentCase } from './layers/containment-case.js';
 import { createParticleFlowSystem } from './particles.js';
 import { createPinProjector } from './pin-projector.js';
 import { createScrollytellingController } from './scrollytelling.js';
+import { createFlowController, FLOW_STATE } from './flow-controller.js';
 
 function setViewportStatus(title, detail, isError = false) {
   const status = document.getElementById('viewport-status');
@@ -98,8 +99,12 @@ function start3DExplorer(canvasContainer) {
   prototypeGroup.add(particleSystem.mesh);
   particleSystem.setActive(false); // only runs on demand or in Section 8
 
-  // 6. Initialize 3D-to-2D Callout Pin Projector
-  const pinProjector = createPinProjector(canvasContainer, camera);
+  // 6. Initialize 3D-to-2D Callout Pin Projector with Raycaster Occlusion
+  const pinProjector = createPinProjector(
+    canvasContainer,
+    camera,
+    () => [containmentCase.group, ...layers.map(l => l.group)]
+  );
 
   // Bidirectional interaction: clicking a pin highlights narrative card item
   pinProjector.onPinSelect((pinId) => {
@@ -125,17 +130,53 @@ function start3DExplorer(canvasContainer) {
     }
   });
 
-  // 7. Initialize GSAP ScrollTrigger Scrollytelling Engine
+  // 7. Initialize Flow Controller (Single source of truth for flow lifecycle)
+  const flowController = createFlowController();
+
+  // 8. Initialize GSAP ScrollTrigger Scrollytelling Engine
   const scrollytelling = createScrollytellingController({
     camera,
     controls,
     layers,
     containmentCase,
     pinProjector,
-    particleSystem
+    particleSystem,
+    flowController
   });
 
-  // 8. Bind Floating Controls Bar
+  // 9. Synchronize Flow Controller with Particle System & HUD Button
+  const btnToggleFlow = document.getElementById('toggle-flow');
+  flowController.subscribe((state) => {
+    particleSystem.setActive(state === FLOW_STATE.RUNNING);
+
+    if (!btnToggleFlow) return;
+    if (state === FLOW_STATE.RUNNING) {
+      btnToggleFlow.classList.add('is-active');
+      btnToggleFlow.setAttribute('aria-pressed', 'true');
+      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-running" aria-hidden="true"></span><span>Pause Flow</span>';
+    } else if (state === FLOW_STATE.PAUSED) {
+      btnToggleFlow.classList.remove('is-active');
+      btnToggleFlow.setAttribute('aria-pressed', 'false');
+      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-paused" aria-hidden="true"></span><span>Resume Flow</span>';
+    } else if (state === FLOW_STATE.READY) {
+      btnToggleFlow.classList.remove('is-active');
+      btnToggleFlow.setAttribute('aria-pressed', 'false');
+      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-ready" aria-hidden="true"></span><span>Start Water Flow</span>';
+    } else {
+      // OFF
+      btnToggleFlow.classList.remove('is-active');
+      btnToggleFlow.setAttribute('aria-pressed', 'false');
+      btnToggleFlow.innerHTML = '<span class="ctrl-indicator" aria-hidden="true"></span><span>Simulate Flow</span>';
+    }
+  });
+
+  if (btnToggleFlow) {
+    btnToggleFlow.addEventListener('click', () => {
+      flowController.toggleFlow(scrollytelling.jumpToSection);
+    });
+  }
+
+  // 10. Bind Floating Controls Bar & Navigation
   const btnToggleOrbit = document.getElementById('toggle-orbit');
   if (btnToggleOrbit) {
     btnToggleOrbit.addEventListener('click', () => {
@@ -145,18 +186,6 @@ function start3DExplorer(canvasContainer) {
       btnToggleOrbit.setAttribute('aria-pressed', nowActive ? 'true' : 'false');
       const label = nowActive ? 'Lock Timeline' : '360° Orbit';
       btnToggleOrbit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>${label}</span>`;
-    });
-  }
-
-  const btnToggleFlow = document.getElementById('toggle-flow');
-  if (btnToggleFlow) {
-    btnToggleFlow.addEventListener('click', () => {
-      const nowActive = !particleSystem.isActive();
-      particleSystem.setActive(nowActive);
-      btnToggleFlow.classList.toggle('is-active', nowActive);
-      btnToggleFlow.setAttribute('aria-pressed', nowActive ? 'true' : 'false');
-      const label = nowActive ? 'Stop Flow' : 'Simulate Flow';
-      btnToggleFlow.innerHTML = `<span class="ctrl-indicator" aria-hidden="true"></span><span>${label}</span>`;
     });
   }
 

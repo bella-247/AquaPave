@@ -59,12 +59,25 @@ export function createLayer6(dimensions = { width: 5.0, depth: 3.0, height: 0.55
     group.add(slotMesh);
   }
 
-  // 4. End Cap on the upstream end
+  // 4. End Cap on the upstream right end
   const capGeom = new THREE.CylinderGeometry(pipeRadius * 1.06, pipeRadius * 1.06, 0.08, 20);
   capGeom.rotateZ(Math.PI / 2);
   const capMesh = new THREE.Mesh(capGeom, pipeMat);
-  capMesh.position.set(-W / 2 - 0.04 + 0.4, 0, 0);
+  capMesh.position.set(W / 2 + 0.4, 0, 0);
   group.add(capMesh);
+
+  // 5. Downstream 90-degree discharge elbow pipe leading to separator inlet
+  const elbowGeom = new THREE.TorusGeometry(0.24, pipeRadius, 16, 24, Math.PI / 2);
+  elbowGeom.rotateZ(Math.PI);
+  const elbowMesh = new THREE.Mesh(elbowGeom, pipeMat);
+  elbowMesh.position.set(-W / 2 + 0.35, -0.24, 0);
+  group.add(elbowMesh);
+
+  // Vertical downspout conduit into separator chamber A
+  const downspoutGeom = new THREE.CylinderGeometry(pipeRadius, pipeRadius, 0.45, 20);
+  const downspoutMesh = new THREE.Mesh(downspoutGeom, pipeMat);
+  downspoutMesh.position.set(-W / 2 + 0.35 - 0.24, -0.48, 0);
+  group.add(downspoutMesh);
 
   // Exact 3D Pin Placement from Addendum
   const localPins = [

@@ -89,6 +89,7 @@ export function createContainmentCase(dimensions = { width: 5.25, depth: 3.25, h
   group.add(lipMesh);
 
   function setOpacity(val) {
+    group.visible = (val > 0.05);
     acrylicMat.opacity = val * 0.35;
     lipMat.opacity = val * 0.75;
     baseMat.opacity = val;

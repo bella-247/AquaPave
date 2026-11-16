@@ -19,7 +19,8 @@ export function createScrollytellingController({
   layers,
   containmentCase,
   pinProjector,
-  particleSystem
+  particleSystem,
+  flowController
 }) {
   // 1. Calculate Assembled vs Exploded Y Offsets
   // Layers are ordered from Top (Layer 1) to Bottom (Layer 7)
@@ -112,6 +113,10 @@ export function createScrollytellingController({
   function activateSection(index) {
     activeSectionIndex = index;
 
+    if (flowController) {
+      flowController.setSection(index, jumpToSection);
+    }
+
     // Update Top-Bar Stage Counter
     if (stageCounter) {
       stageCounter.textContent = index < 10 ? `0${index}` : `${index}`;
@@ -183,10 +188,9 @@ export function createScrollytellingController({
       // Register active 3D pins for 2D screen tracking
       pinProjector.setPins(activeLayer.localPins, activeLayer.group);
     } else if (index === 8) {
-      // SECTION 8: Reassembly & Full Flow Simulation
+      // SECTION 8: Reassembly & Full Flow Simulation Ready (Activated via HUD button)
       pinProjector.hideAll();
       containmentCase.setOpacity(0.7);
-      particleSystem.setActive(true); // Turn on gravity flow simulation
 
       layers.forEach((layer, idx) => {
         animateTo(layer.group.position, { y: assembledY[idx], duration: 1.2, ease: 'power2.inOut' });
