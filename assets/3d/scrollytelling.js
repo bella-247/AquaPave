@@ -5,6 +5,7 @@
  */
 
 import * as THREE from './vendor/three.module.js';
+import { ASSEMBLED_Y, EXPLODED_Y, CAMERA_PRESETS } from './prototype-layout.js';
 
 const gsap = window.gsap;
 const ScrollTrigger = window.ScrollTrigger;
@@ -20,30 +21,25 @@ export function createScrollytellingController({
   containmentCase,
   pinProjector,
   particleSystem,
-  flowController
+  flowController,
+  isFreeOrbit
 }) {
-  // 1. Calculate Assembled vs Exploded Y Offsets
-  // Layers are ordered from Top (Layer 1) to Bottom (Layer 7)
-  const assembledY = [];
-  const explodedY = [];
-
-  // Compute tight assembled stack Y positions
-  // Total stack height: sum of layer heights
-  let currentY = 1.6;
-  layers.forEach((layer, idx) => {
-    assembledY[idx] = currentY;
-    currentY -= layer.layerHeight;
-  });
-
-  // Exploded Y positions (vertical axonometric spacing)
-  const explosionGap = 1.15;
-  layers.forEach((layer, idx) => {
-    explodedY[idx] = (3 - idx) * explosionGap;
-  });
+  const assembledY = ASSEMBLED_Y;
+  const explodedY = EXPLODED_Y;
+  const reducedMotion = typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Camera preset positions
-  const defaultCamPos = new THREE.Vector3(7.5, 5.0, 9.5);
-  const defaultTarget = new THREE.Vector3(0, 0, 0);
+  const defaultCamPos = new THREE.Vector3(
+    CAMERA_PRESETS.overview.position.x,
+    CAMERA_PRESETS.overview.position.y,
+    CAMERA_PRESETS.overview.position.z
+  );
+  const defaultTarget = new THREE.Vector3(
+    CAMERA_PRESETS.overview.target.x,
+    CAMERA_PRESETS.overview.target.y,
+    CAMERA_PRESETS.overview.target.z
+  );
 
   // Target values to animate towards
   const currentCamPos = defaultCamPos.clone();
@@ -59,6 +55,16 @@ export function createScrollytellingController({
 
   // Helper for resilient animation with or without GSAP
   function animateTo(target, props) {
+    if (reducedMotion) {
+      const cleanProps = { ...props };
+      delete cleanProps.onUpdate;
+      delete cleanProps.duration;
+      delete cleanProps.ease;
+      delete cleanProps.delay;
+      Object.assign(target, cleanProps);
+      if (props.onUpdate) props.onUpdate();
+      return null;
+    }
     if (gsap && typeof gsap.to === 'function') {
       return gsap.to(target, props);
     }
@@ -145,7 +151,6 @@ export function createScrollytellingController({
       // SECTION 0: Assembled Prototype View
       pinProjector.hideAll();
       containmentCase.setOpacity(1.0);
-      particleSystem.setActive(false);
 
       layers.forEach((layer, idx) => {
         animateTo(layer.group.position, { y: assembledY[idx], duration: 1.2, ease: 'power2.out' });
@@ -161,7 +166,6 @@ export function createScrollytellingController({
       const activeLayer = layers[activeLayerIdx];
 
       containmentCase.setOpacity(0.0); // Hide outer casing during explosion
-      particleSystem.setActive(false);
 
       // Separate layers into exploded positions
       layers.forEach((layer, idx) => {
@@ -185,8 +189,16 @@ export function createScrollytellingController({
       const targetLookAt = new THREE.Vector3(0, layerTargetY, 0);
       animateCamera(targetCamPos, targetLookAt);
 
-      // Register active 3D pins for 2D screen tracking
-      pinProjector.setPins(activeLayer.localPins, activeLayer.group);
+      // Register active 3D pins for 2D screen tracking.
+      // Only the active layer's declared solid meshes participate in
+      // occlusion testing, so dimmed layers and line segments cannot
+      // produce false occlusions.
+      pinProjector.setPins(
+        activeLayer.localPins,
+        activeLayer.group,
+        activeLayer.occluders || [],
+        activeLayer
+      );
     } else if (index === 8) {
       // SECTION 8: Reassembly & Full Flow Simulation Ready (Activated via HUD button)
       pinProjector.hideAll();
@@ -199,14 +211,31 @@ export function createScrollytellingController({
         layer.setOpacity(1.0);
       });
 
-      // Camera draws back to view entire assembled operation
-      const endCamPos = new THREE.Vector3(8.0, 4.5, 9.0);
-      const endTarget = new THREE.Vector3(0, -0.4, 0);
+      // Camera draws back to view the entire assembled operation,
+      // including the external separator below the casing.
+      const endCamPos = new THREE.Vector3(
+        CAMERA_PRESETS.flow.position.x,
+        CAMERA_PRESETS.flow.position.y,
+        CAMERA_PRESETS.flow.position.z
+      );
+      const endTarget = new THREE.Vector3(
+        CAMERA_PRESETS.flow.target.x,
+        CAMERA_PRESETS.flow.target.y,
+        CAMERA_PRESETS.flow.target.z
+      );
       animateCamera(endCamPos, endTarget);
     }
   }
 
   function animateCamera(targetPos, targetLookAt, duration = 1.1) {
+    // Free orbit owns the camera. Scroll-driven camera tweens must never
+    // fight OrbitControls.
+    if (isFreeOrbit && isFreeOrbit()) {
+      currentCamPos.copy(camera.position);
+      currentCamTarget.copy(controls ? controls.target : currentCamTarget);
+      return;
+    }
+
     animateTo(currentCamPos, {
       x: targetPos.x,
       y: targetPos.y,
@@ -234,13 +263,28 @@ export function createScrollytellingController({
   function jumpToSection(idx) {
     const targetEl = document.querySelector(`.narrative-section[data-section="${idx}"]`);
     if (targetEl) {
-      targetEl.scrollIntoView({ behavior: 'smooth' });
+      targetEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
     }
+  }
+
+  function cancelCameraTweens() {
+    if (gsap && typeof gsap.killTweensOf === 'function') {
+      gsap.killTweensOf(currentCamPos);
+      gsap.killTweensOf(currentCamTarget);
+    }
+  }
+
+  function syncCameraState() {
+    cancelCameraTweens();
+    currentCamPos.copy(camera.position);
+    currentCamTarget.copy(controls ? controls.target : currentCamTarget);
   }
 
   return {
     activateSection,
     jumpToSection,
+    cancelCameraTweens,
+    syncCameraState,
     getActiveSection: () => activeSectionIndex
   };
 }

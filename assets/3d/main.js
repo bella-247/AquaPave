@@ -17,7 +17,14 @@ import { createContainmentCase } from './layers/containment-case.js';
 import { createParticleFlowSystem } from './particles.js';
 import { createPinProjector } from './pin-projector.js';
 import { createScrollytellingController } from './scrollytelling.js';
-import { createFlowController, FLOW_STATE } from './flow-controller.js';
+import { createFlowController } from './flow-controller.js';
+import { createFlowHud } from './flow-hud.js';
+import { createFlowCutaway, applyClippingToObject } from './flow-cutaway.js';
+import {
+  CASING,
+  SEPARATOR,
+  layerDimensions
+} from './prototype-layout.js';
 
 function setViewportStatus(title, detail, isError = false) {
   const status = document.getElementById('viewport-status');
@@ -79,25 +86,38 @@ function start3DExplorer(canvasContainer) {
   scene.add(prototypeGroup);
 
   // 3. Construct Procedural Layers (Layers 1 to 7)
-  const layer1 = createLayer1();
-  const layer2 = createLayer2();
-  const layer3 = createLayer3();
-  const layer4 = createLayer4();
-  const layer5 = createLayer5();
-  const layer6 = createLayer6();
-  const layer7 = createLayer7();
+  const layer1 = createLayer1(layerDimensions(0));
+  const layer2 = createLayer2(layerDimensions(1));
+  const layer3 = createLayer3(layerDimensions(2));
+  const layer4 = createLayer4(layerDimensions(3));
+  const layer5 = createLayer5(layerDimensions(4));
+  const layer6 = createLayer6(layerDimensions(5));
+  const layer7 = createLayer7({
+    width: SEPARATOR.width,
+    depth: SEPARATOR.depth,
+    height: SEPARATOR.height
+  });
 
   const layers = [layer1, layer2, layer3, layer4, layer5, layer6, layer7];
   layers.forEach(layer => prototypeGroup.add(layer.group));
 
-  // 4. Construct Acrylic Containment Casing
-  const containmentCase = createContainmentCase();
+  // 4. Construct Acrylic Containment Casing (layers 1-6 only)
+  const containmentCase = createContainmentCase({
+    width: CASING.width,
+    depth: CASING.depth,
+    height: CASING.height
+  });
+  containmentCase.group.position.y = CASING.centerY;
   prototypeGroup.add(containmentCase.group);
 
-  // 5. Construct 150-Droplet Gravity Flow Particle System
-  const particleSystem = createParticleFlowSystem(150);
+  // 5. Construct the routed droplet simulation (140 water + 6 oil)
+  const particleSystem = createParticleFlowSystem(146);
   prototypeGroup.add(particleSystem.mesh);
-  particleSystem.setActive(false); // only runs on demand or in Section 8
+
+  const debugParams = new URLSearchParams(window.location.search);
+  if (debugParams.get('debug') === '3d') {
+    prototypeGroup.add(particleSystem.route.createDebugLine());
+  }
 
   // 6. Initialize 3D-to-2D Callout Pin Projector with Raycaster Occlusion
   const pinProjector = createPinProjector(
@@ -132,6 +152,25 @@ function start3DExplorer(canvasContainer) {
 
   // 7. Initialize Flow Controller (Single source of truth for flow lifecycle)
   const flowController = createFlowController();
+  const cutaway = createFlowCutaway({ camera, controls });
+  const cutawayBadge = document.getElementById('cutaway-badge');
+
+  function applyFlowClipping(enabled) {
+    cutaway.setEnabled(enabled);
+    cutaway.update();
+    const planes = cutaway.getPlanes();
+
+    layers.forEach((layer) => {
+      if (typeof layer.setFlowClipping === 'function') {
+        layer.setFlowClipping(planes);
+      } else {
+        applyClippingToObject(layer.group, planes);
+      }
+    });
+    applyClippingToObject(containmentCase.group, planes);
+
+    if (cutawayBadge) cutawayBadge.hidden = !enabled;
+  }
 
   // 8. Initialize GSAP ScrollTrigger Scrollytelling Engine
   const scrollytelling = createScrollytellingController({
@@ -141,33 +180,22 @@ function start3DExplorer(canvasContainer) {
     containmentCase,
     pinProjector,
     particleSystem,
-    flowController
+    flowController,
+    isFreeOrbit: sceneManager.isFreeOrbit
   });
 
-  // 9. Synchronize Flow Controller with Particle System & HUD Button
+  // 9. Synchronize Flow Controller with Particle System & HUD
   const btnToggleFlow = document.getElementById('toggle-flow');
-  flowController.subscribe((state) => {
-    particleSystem.setActive(state === FLOW_STATE.RUNNING);
+  const flowHud = createFlowHud({
+    button: btnToggleFlow,
+    statusText: document.getElementById('flow-status-text'),
+    statusDot: document.getElementById('flow-status-dot')
+  });
 
-    if (!btnToggleFlow) return;
-    if (state === FLOW_STATE.RUNNING) {
-      btnToggleFlow.classList.add('is-active');
-      btnToggleFlow.setAttribute('aria-pressed', 'true');
-      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-running" aria-hidden="true"></span><span>Pause Flow</span>';
-    } else if (state === FLOW_STATE.PAUSED) {
-      btnToggleFlow.classList.remove('is-active');
-      btnToggleFlow.setAttribute('aria-pressed', 'false');
-      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-paused" aria-hidden="true"></span><span>Resume Flow</span>';
-    } else if (state === FLOW_STATE.READY) {
-      btnToggleFlow.classList.remove('is-active');
-      btnToggleFlow.setAttribute('aria-pressed', 'false');
-      btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-ready" aria-hidden="true"></span><span>Start Water Flow</span>';
-    } else {
-      // OFF
-      btnToggleFlow.classList.remove('is-active');
-      btnToggleFlow.setAttribute('aria-pressed', 'false');
-      btnToggleFlow.innerHTML = '<span class="ctrl-indicator" aria-hidden="true"></span><span>Simulate Flow</span>';
-    }
+  flowController.subscribe(({ state, section }) => {
+    particleSystem.setState(state);
+    flowHud.update({ state, section });
+    applyFlowClipping(state !== 'OFF');
   });
 
   if (btnToggleFlow) {
@@ -181,11 +209,32 @@ function start3DExplorer(canvasContainer) {
   if (btnToggleOrbit) {
     btnToggleOrbit.addEventListener('click', () => {
       const nowActive = !sceneManager.isFreeOrbit();
+
+      if (nowActive) {
+        // Free orbit takes camera ownership immediately; stop any
+        // scroll-driven camera tween so the two controllers cannot fight.
+        scrollytelling.syncCameraState();
+      }
+
       sceneManager.setFreeOrbit(nowActive);
       btnToggleOrbit.classList.toggle('is-active', nowActive);
       btnToggleOrbit.setAttribute('aria-pressed', nowActive ? 'true' : 'false');
+      btnToggleOrbit.title = nowActive
+        ? 'Return camera control to the scroll story'
+        : 'Enable free 360° model rotation';
+
       const label = nowActive ? 'Lock Timeline' : '360° Orbit';
-      btnToggleOrbit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>${label}</span>`;
+      const labelEl = btnToggleOrbit.querySelector('.btn-label');
+      if (labelEl) {
+        labelEl.textContent = label;
+      } else {
+        btnToggleOrbit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>${label}</span>`;
+      }
+
+      if (!nowActive) {
+        // Re-enter the scroll-driven camera path from the current section.
+        scrollytelling.activateSection(scrollytelling.getActiveSection());
+      }
     });
   }
 
@@ -205,14 +254,21 @@ function start3DExplorer(canvasContainer) {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
+    const elapsed = clock.elapsedTime;
 
-    // Update particle simulation
+    // Update routed droplets and any layer-level water/LED animation.
     particleSystem.update(delta);
+    layers.forEach((layer) => {
+      if (typeof layer.update === 'function') layer.update(elapsed);
+    });
 
     // Update OrbitControls if enabled
     if (controls && sceneManager.isFreeOrbit()) {
       controls.update();
     }
+
+    // Re-aim the section plane as the camera moves.
+    cutaway.update();
 
     // Update 3D-to-2D pin coordinates
     pinProjector.update();

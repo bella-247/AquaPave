@@ -561,15 +561,18 @@
           </nav>
 
           <div class="hud-controls-segment">
-            <button class="btn-hud" id="toggle-orbit" type="button" aria-pressed="false" title="Toggle free mouse rotation">
+            <button class="btn-hud" id="toggle-orbit" type="button" aria-pressed="false" title="Enable free 360° model rotation">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              <span>360&deg; Orbit</span>
+              <span class="btn-label">360&deg; Orbit</span>
             </button>
             <span class="hud-vsep" aria-hidden="true"></span>
-            <button class="btn-hud" id="toggle-flow" type="button" aria-pressed="false" title="Simulate water infiltration">
-              <span class="ctrl-indicator" aria-hidden="true"></span>
-              <span>Simulate Flow</span>
+            <button class="btn-hud" id="toggle-flow" type="button" aria-pressed="false" data-flow-state="OFF" title="Jump to the full treatment-train flow test">
+              <span class="ctrl-indicator" id="flow-status-dot" aria-hidden="true"></span>
+              <span class="btn-label">Go to Flow Test</span>
             </button>
+            <span class="flow-status" id="flow-status-indicator" role="status" aria-live="polite">
+              <span id="flow-status-text">Flow: Off</span>
+            </span>
           </div>
         </div>
         <div class="viewport-status" id="viewport-status" role="status" aria-live="polite">

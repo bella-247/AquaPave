@@ -685,7 +685,8 @@ body.explorer-page .btn--outline:hover,
 
 .hotspot-pin {
   position: absolute;
-  transform: translate(-50%, -50%);
+  top: 0;
+  left: 0;
   display: none;
   align-items: center;
   gap: 8px;
@@ -695,6 +696,15 @@ body.explorer-page .btn--outline:hover,
   cursor: pointer;
   pointer-events: auto;
   z-index: 25;
+  transition: opacity 0.2s ease;
+}
+
+.hotspot-pin.is-left {
+  flex-direction: row-reverse;
+}
+
+.hotspot-pin.is-occluded {
+  pointer-events: none;
 }
 
 .pin-marker {

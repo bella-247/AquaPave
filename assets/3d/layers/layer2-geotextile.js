@@ -7,7 +7,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createGravelTexture, createGeotextileTexture } from '../textures.js';
 
-export function createLayer2(dimensions = { width: 5.0, depth: 3.0, height: 0.35 }) {
+export function createLayer2(dimensions = { width: 5.0, depth: 3.0, height: 0.5 }) {
   const { width: W, depth: D, height: H } = dimensions;
   const group = new THREE.Group();
   group.name = 'Layer2_ChokerGeotextile';
@@ -52,35 +52,46 @@ export function createLayer2(dimensions = { width: 5.0, depth: 3.0, height: 0.35
 
   // Exact 3D Pin Placement from Addendum
   const localPins = [
-    { id: 1, name: '5–10 mm Choker & Bedding Stone', position: new THREE.Vector3(-1.4, H / 2, 0.2) },
-    { id: 2, name: 'Non-Woven Geotextile Membrane', position: new THREE.Vector3(0.0, -H / 2, D / 2) },
-    { id: 3, name: 'Aerobic Hydrocarbon Bioreactor Zone', position: new THREE.Vector3(1.5, 0, -0.3) }
+    { id: 1, feature: 'choker', name: '5–10 mm Choker & Bedding Stone', position: new THREE.Vector3(-1.4, H / 2, 0.2) },
+    { id: 2, feature: 'geotextile', name: 'Non-Woven Geotextile Membrane', position: new THREE.Vector3(0.0, -H / 2, D / 2) },
+    { id: 3, feature: 'bioreactor', name: 'Aerobic Hydrocarbon Bioreactor Zone', position: new THREE.Vector3(1.5, 0, -0.3) }
   ];
 
+  const materials = [stoneMat, geoMat];
+
   function setHighlight(active) {
-    if (active) {
-      stoneMat.emissive = new THREE.Color('#0D7377');
-      stoneMat.emissiveIntensity = 0.25;
-      geoMat.emissive = new THREE.Color('#28A7AC');
-      geoMat.emissiveIntensity = 0.35;
-      stoneMat.opacity = 1.0;
-      geoMat.opacity = 0.95;
-    } else {
-      stoneMat.emissive = new THREE.Color(0x000000);
-      stoneMat.emissiveIntensity = 0;
-      geoMat.emissive = new THREE.Color(0x000000);
-      geoMat.emissiveIntensity = 0;
-      stoneMat.opacity = 0.22;
-      geoMat.opacity = 0.22;
-    }
+    stoneMat.emissive = new THREE.Color(active ? '#0D7377' : '#000000');
+    stoneMat.emissiveIntensity = active ? 0.25 : 0;
+    geoMat.emissive = new THREE.Color(active ? '#28A7AC' : '#000000');
+    geoMat.emissiveIntensity = active ? 0.35 : 0;
+  }
+
+  function setFeatureHighlight(featureId, active) {
+    if (!['choker', 'geotextile', 'bioreactor'].includes(featureId)) return;
+    setHighlight(active);
+  }
+
+  function setOpacity(value) {
+    stoneMat.opacity = value;
+    geoMat.opacity = value * 0.95;
+  }
+
+  function setFlowClipping(planes) {
+    materials.forEach((mat) => {
+      mat.clippingPlanes = planes;
+      mat.needsUpdate = true;
+    });
   }
 
   return {
     group,
     mesh: stoneMesh,
     localPins,
+    occluders: [stoneMesh, geoMesh],
     setHighlight,
-    setOpacity: (val) => { stoneMat.opacity = val; geoMat.opacity = val * 0.95; },
+    setFeatureHighlight,
+    setOpacity,
+    setFlowClipping,
     layerHeight: H
   };
 }

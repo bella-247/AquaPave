@@ -8,6 +8,12 @@ import * as THREE from './vendor/three.module.js';
 
 const textureCache = new Map();
 
+function finalizeTexture(texture) {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /**
  * Creates a cellular noise texture representing porous pervious concrete
  * (ACI 522R-10: 15%–35% void ratio with 10–20 mm aggregate and no fine sand)
@@ -62,7 +68,7 @@ export function createConcreteTexture(size = 512) {
     ctx.restore();
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2, 2);
@@ -101,7 +107,7 @@ export function createGeotextileTexture(size = 256) {
     ctx.stroke();
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(4, 4);
@@ -135,7 +141,7 @@ export function createSandTexture(size = 512) {
   }
   ctx.putImageData(imgData, 0, 0);
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(3, 3);
@@ -180,7 +186,7 @@ export function createCharcoalTexture(size = 512) {
     ctx.stroke();
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(3, 3);
@@ -223,7 +229,7 @@ export function createPumiceTexture(size = 512) {
     ctx.stroke();
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2, 2);
@@ -262,7 +268,7 @@ export function createGravelTexture(size = 512) {
     ctx.stroke();
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = finalizeTexture(new THREE.CanvasTexture(canvas));
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2, 2);

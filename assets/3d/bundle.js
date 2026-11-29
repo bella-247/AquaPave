@@ -787,17 +787,17 @@
       return this;
     }
     transpose() {
-      let tmp;
+      let tmp2;
       const m = this.elements;
-      tmp = m[1];
+      tmp2 = m[1];
       m[1] = m[3];
-      m[3] = tmp;
-      tmp = m[2];
+      m[3] = tmp2;
+      tmp2 = m[2];
       m[2] = m[6];
-      m[6] = tmp;
-      tmp = m[5];
+      m[6] = tmp2;
+      tmp2 = m[5];
       m[5] = m[7];
-      m[7] = tmp;
+      m[7] = tmp2;
       return this;
     }
     getNormalMatrix(matrix4) {
@@ -3653,25 +3653,25 @@
     }
     transpose() {
       const te = this.elements;
-      let tmp;
-      tmp = te[1];
+      let tmp2;
+      tmp2 = te[1];
       te[1] = te[4];
-      te[4] = tmp;
-      tmp = te[2];
+      te[4] = tmp2;
+      tmp2 = te[2];
       te[2] = te[8];
-      te[8] = tmp;
-      tmp = te[6];
+      te[8] = tmp2;
+      tmp2 = te[6];
       te[6] = te[9];
-      te[9] = tmp;
-      tmp = te[3];
+      te[9] = tmp2;
+      tmp2 = te[3];
       te[3] = te[12];
-      te[12] = tmp;
-      tmp = te[7];
+      te[12] = tmp2;
+      tmp2 = te[7];
       te[7] = te[13];
-      te[13] = tmp;
-      tmp = te[11];
+      te[13] = tmp2;
+      tmp2 = te[11];
       te[11] = te[14];
-      te[14] = tmp;
+      te[14] = tmp2;
       return this;
     }
     setPosition(x, y, z) {
@@ -6396,20 +6396,20 @@
           );
         }
       }
-      const tmp = new Vector3(), tmp2 = new Vector3();
+      const tmp2 = new Vector3(), tmp22 = new Vector3();
       const n = new Vector3(), n2 = new Vector3();
       function handleVertex(v) {
         n.fromArray(normals, v * 3);
         n2.copy(n);
         const t = tan1[v];
-        tmp.copy(t);
-        tmp.sub(n.multiplyScalar(n.dot(t))).normalize();
-        tmp2.crossVectors(n2, t);
-        const test = tmp2.dot(tan2[v]);
+        tmp2.copy(t);
+        tmp2.sub(n.multiplyScalar(n.dot(t))).normalize();
+        tmp22.crossVectors(n2, t);
+        const test = tmp22.dot(tan2[v]);
         const w = test < 0 ? -1 : 1;
-        tangents[v * 4] = tmp.x;
-        tangents[v * 4 + 1] = tmp.y;
-        tangents[v * 4 + 2] = tmp.z;
+        tangents[v * 4] = tmp2.x;
+        tangents[v * 4 + 1] = tmp2.y;
+        tangents[v * 4 + 2] = tmp2.z;
         tangents[v * 4 + 3] = w;
       }
       for (let i = 0, il = groups.length; i < il; ++i) {
@@ -6998,9 +6998,9 @@
   function mergeUniforms(uniforms) {
     const merged = {};
     for (let u = 0; u < uniforms.length; u++) {
-      const tmp = cloneUniforms(uniforms[u]);
-      for (const p in tmp) {
-        merged[p] = tmp[p];
+      const tmp2 = cloneUniforms(uniforms[u]);
+      for (const p in tmp2) {
+        merged[p] = tmp2[p];
       }
     }
     return merged;
@@ -18178,6 +18178,790 @@
       this.needsUpdate = true;
     }
   };
+  var Curve = class {
+    constructor() {
+      this.type = "Curve";
+      this.arcLengthDivisions = 200;
+    }
+    // Virtual base class method to overwrite and implement in subclasses
+    //	- t [0 .. 1]
+    getPoint() {
+      console.warn("THREE.Curve: .getPoint() not implemented.");
+      return null;
+    }
+    // Get point at relative position in curve according to arc length
+    // - u [0 .. 1]
+    getPointAt(u, optionalTarget) {
+      const t = this.getUtoTmapping(u);
+      return this.getPoint(t, optionalTarget);
+    }
+    // Get sequence of points using getPoint( t )
+    getPoints(divisions = 5) {
+      const points = [];
+      for (let d = 0; d <= divisions; d++) {
+        points.push(this.getPoint(d / divisions));
+      }
+      return points;
+    }
+    // Get sequence of points using getPointAt( u )
+    getSpacedPoints(divisions = 5) {
+      const points = [];
+      for (let d = 0; d <= divisions; d++) {
+        points.push(this.getPointAt(d / divisions));
+      }
+      return points;
+    }
+    // Get total curve arc length
+    getLength() {
+      const lengths = this.getLengths();
+      return lengths[lengths.length - 1];
+    }
+    // Get list of cumulative segment lengths
+    getLengths(divisions = this.arcLengthDivisions) {
+      if (this.cacheArcLengths && this.cacheArcLengths.length === divisions + 1 && !this.needsUpdate) {
+        return this.cacheArcLengths;
+      }
+      this.needsUpdate = false;
+      const cache = [];
+      let current, last = this.getPoint(0);
+      let sum = 0;
+      cache.push(0);
+      for (let p = 1; p <= divisions; p++) {
+        current = this.getPoint(p / divisions);
+        sum += current.distanceTo(last);
+        cache.push(sum);
+        last = current;
+      }
+      this.cacheArcLengths = cache;
+      return cache;
+    }
+    updateArcLengths() {
+      this.needsUpdate = true;
+      this.getLengths();
+    }
+    // Given u ( 0 .. 1 ), get a t to find p. This gives you points which are equidistant
+    getUtoTmapping(u, distance) {
+      const arcLengths = this.getLengths();
+      let i = 0;
+      const il = arcLengths.length;
+      let targetArcLength;
+      if (distance) {
+        targetArcLength = distance;
+      } else {
+        targetArcLength = u * arcLengths[il - 1];
+      }
+      let low = 0, high = il - 1, comparison;
+      while (low <= high) {
+        i = Math.floor(low + (high - low) / 2);
+        comparison = arcLengths[i] - targetArcLength;
+        if (comparison < 0) {
+          low = i + 1;
+        } else if (comparison > 0) {
+          high = i - 1;
+        } else {
+          high = i;
+          break;
+        }
+      }
+      i = high;
+      if (arcLengths[i] === targetArcLength) {
+        return i / (il - 1);
+      }
+      const lengthBefore = arcLengths[i];
+      const lengthAfter = arcLengths[i + 1];
+      const segmentLength = lengthAfter - lengthBefore;
+      const segmentFraction = (targetArcLength - lengthBefore) / segmentLength;
+      const t = (i + segmentFraction) / (il - 1);
+      return t;
+    }
+    // Returns a unit vector tangent at t
+    // In case any sub curve does not implement its tangent derivation,
+    // 2 points a small delta apart will be used to find its gradient
+    // which seems to give a reasonable approximation
+    getTangent(t, optionalTarget) {
+      const delta = 1e-4;
+      let t1 = t - delta;
+      let t2 = t + delta;
+      if (t1 < 0) t1 = 0;
+      if (t2 > 1) t2 = 1;
+      const pt1 = this.getPoint(t1);
+      const pt2 = this.getPoint(t2);
+      const tangent = optionalTarget || (pt1.isVector2 ? new Vector2() : new Vector3());
+      tangent.copy(pt2).sub(pt1).normalize();
+      return tangent;
+    }
+    getTangentAt(u, optionalTarget) {
+      const t = this.getUtoTmapping(u);
+      return this.getTangent(t, optionalTarget);
+    }
+    computeFrenetFrames(segments, closed) {
+      const normal = new Vector3();
+      const tangents = [];
+      const normals = [];
+      const binormals = [];
+      const vec = new Vector3();
+      const mat = new Matrix4();
+      for (let i = 0; i <= segments; i++) {
+        const u = i / segments;
+        tangents[i] = this.getTangentAt(u, new Vector3());
+      }
+      normals[0] = new Vector3();
+      binormals[0] = new Vector3();
+      let min = Number.MAX_VALUE;
+      const tx = Math.abs(tangents[0].x);
+      const ty = Math.abs(tangents[0].y);
+      const tz = Math.abs(tangents[0].z);
+      if (tx <= min) {
+        min = tx;
+        normal.set(1, 0, 0);
+      }
+      if (ty <= min) {
+        min = ty;
+        normal.set(0, 1, 0);
+      }
+      if (tz <= min) {
+        normal.set(0, 0, 1);
+      }
+      vec.crossVectors(tangents[0], normal).normalize();
+      normals[0].crossVectors(tangents[0], vec);
+      binormals[0].crossVectors(tangents[0], normals[0]);
+      for (let i = 1; i <= segments; i++) {
+        normals[i] = normals[i - 1].clone();
+        binormals[i] = binormals[i - 1].clone();
+        vec.crossVectors(tangents[i - 1], tangents[i]);
+        if (vec.length() > Number.EPSILON) {
+          vec.normalize();
+          const theta = Math.acos(clamp(tangents[i - 1].dot(tangents[i]), -1, 1));
+          normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
+        }
+        binormals[i].crossVectors(tangents[i], normals[i]);
+      }
+      if (closed === true) {
+        let theta = Math.acos(clamp(normals[0].dot(normals[segments]), -1, 1));
+        theta /= segments;
+        if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
+          theta = -theta;
+        }
+        for (let i = 1; i <= segments; i++) {
+          normals[i].applyMatrix4(mat.makeRotationAxis(tangents[i], theta * i));
+          binormals[i].crossVectors(tangents[i], normals[i]);
+        }
+      }
+      return {
+        tangents,
+        normals,
+        binormals
+      };
+    }
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    copy(source) {
+      this.arcLengthDivisions = source.arcLengthDivisions;
+      return this;
+    }
+    toJSON() {
+      const data = {
+        metadata: {
+          version: 4.6,
+          type: "Curve",
+          generator: "Curve.toJSON"
+        }
+      };
+      data.arcLengthDivisions = this.arcLengthDivisions;
+      data.type = this.type;
+      return data;
+    }
+    fromJSON(json) {
+      this.arcLengthDivisions = json.arcLengthDivisions;
+      return this;
+    }
+  };
+  var EllipseCurve = class extends Curve {
+    constructor(aX = 0, aY = 0, xRadius = 1, yRadius = 1, aStartAngle = 0, aEndAngle = Math.PI * 2, aClockwise = false, aRotation = 0) {
+      super();
+      this.isEllipseCurve = true;
+      this.type = "EllipseCurve";
+      this.aX = aX;
+      this.aY = aY;
+      this.xRadius = xRadius;
+      this.yRadius = yRadius;
+      this.aStartAngle = aStartAngle;
+      this.aEndAngle = aEndAngle;
+      this.aClockwise = aClockwise;
+      this.aRotation = aRotation;
+    }
+    getPoint(t, optionalTarget) {
+      const point = optionalTarget || new Vector2();
+      const twoPi = Math.PI * 2;
+      let deltaAngle = this.aEndAngle - this.aStartAngle;
+      const samePoints = Math.abs(deltaAngle) < Number.EPSILON;
+      while (deltaAngle < 0) deltaAngle += twoPi;
+      while (deltaAngle > twoPi) deltaAngle -= twoPi;
+      if (deltaAngle < Number.EPSILON) {
+        if (samePoints) {
+          deltaAngle = 0;
+        } else {
+          deltaAngle = twoPi;
+        }
+      }
+      if (this.aClockwise === true && !samePoints) {
+        if (deltaAngle === twoPi) {
+          deltaAngle = -twoPi;
+        } else {
+          deltaAngle = deltaAngle - twoPi;
+        }
+      }
+      const angle = this.aStartAngle + t * deltaAngle;
+      let x = this.aX + this.xRadius * Math.cos(angle);
+      let y = this.aY + this.yRadius * Math.sin(angle);
+      if (this.aRotation !== 0) {
+        const cos = Math.cos(this.aRotation);
+        const sin = Math.sin(this.aRotation);
+        const tx = x - this.aX;
+        const ty = y - this.aY;
+        x = tx * cos - ty * sin + this.aX;
+        y = tx * sin + ty * cos + this.aY;
+      }
+      return point.set(x, y);
+    }
+    copy(source) {
+      super.copy(source);
+      this.aX = source.aX;
+      this.aY = source.aY;
+      this.xRadius = source.xRadius;
+      this.yRadius = source.yRadius;
+      this.aStartAngle = source.aStartAngle;
+      this.aEndAngle = source.aEndAngle;
+      this.aClockwise = source.aClockwise;
+      this.aRotation = source.aRotation;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.aX = this.aX;
+      data.aY = this.aY;
+      data.xRadius = this.xRadius;
+      data.yRadius = this.yRadius;
+      data.aStartAngle = this.aStartAngle;
+      data.aEndAngle = this.aEndAngle;
+      data.aClockwise = this.aClockwise;
+      data.aRotation = this.aRotation;
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.aX = json.aX;
+      this.aY = json.aY;
+      this.xRadius = json.xRadius;
+      this.yRadius = json.yRadius;
+      this.aStartAngle = json.aStartAngle;
+      this.aEndAngle = json.aEndAngle;
+      this.aClockwise = json.aClockwise;
+      this.aRotation = json.aRotation;
+      return this;
+    }
+  };
+  var ArcCurve = class extends EllipseCurve {
+    constructor(aX, aY, aRadius, aStartAngle, aEndAngle, aClockwise) {
+      super(aX, aY, aRadius, aRadius, aStartAngle, aEndAngle, aClockwise);
+      this.isArcCurve = true;
+      this.type = "ArcCurve";
+    }
+  };
+  function CubicPoly() {
+    let c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+    function init(x0, x1, t0, t1) {
+      c0 = x0;
+      c1 = t0;
+      c2 = -3 * x0 + 3 * x1 - 2 * t0 - t1;
+      c3 = 2 * x0 - 2 * x1 + t0 + t1;
+    }
+    return {
+      initCatmullRom: function(x0, x1, x2, x3, tension) {
+        init(x1, x2, tension * (x2 - x0), tension * (x3 - x1));
+      },
+      initNonuniformCatmullRom: function(x0, x1, x2, x3, dt0, dt1, dt2) {
+        let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1;
+        let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2;
+        t1 *= dt1;
+        t2 *= dt1;
+        init(x1, x2, t1, t2);
+      },
+      calc: function(t) {
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return c0 + c1 * t + c2 * t2 + c3 * t3;
+      }
+    };
+  }
+  var tmp = /* @__PURE__ */ new Vector3();
+  var px = /* @__PURE__ */ new CubicPoly();
+  var py = /* @__PURE__ */ new CubicPoly();
+  var pz = /* @__PURE__ */ new CubicPoly();
+  var CatmullRomCurve3 = class extends Curve {
+    constructor(points = [], closed = false, curveType = "centripetal", tension = 0.5) {
+      super();
+      this.isCatmullRomCurve3 = true;
+      this.type = "CatmullRomCurve3";
+      this.points = points;
+      this.closed = closed;
+      this.curveType = curveType;
+      this.tension = tension;
+    }
+    getPoint(t, optionalTarget = new Vector3()) {
+      const point = optionalTarget;
+      const points = this.points;
+      const l = points.length;
+      const p = (l - (this.closed ? 0 : 1)) * t;
+      let intPoint = Math.floor(p);
+      let weight = p - intPoint;
+      if (this.closed) {
+        intPoint += intPoint > 0 ? 0 : (Math.floor(Math.abs(intPoint) / l) + 1) * l;
+      } else if (weight === 0 && intPoint === l - 1) {
+        intPoint = l - 2;
+        weight = 1;
+      }
+      let p0, p3;
+      if (this.closed || intPoint > 0) {
+        p0 = points[(intPoint - 1) % l];
+      } else {
+        tmp.subVectors(points[0], points[1]).add(points[0]);
+        p0 = tmp;
+      }
+      const p1 = points[intPoint % l];
+      const p2 = points[(intPoint + 1) % l];
+      if (this.closed || intPoint + 2 < l) {
+        p3 = points[(intPoint + 2) % l];
+      } else {
+        tmp.subVectors(points[l - 1], points[l - 2]).add(points[l - 1]);
+        p3 = tmp;
+      }
+      if (this.curveType === "centripetal" || this.curveType === "chordal") {
+        const pow = this.curveType === "chordal" ? 0.5 : 0.25;
+        let dt0 = Math.pow(p0.distanceToSquared(p1), pow);
+        let dt1 = Math.pow(p1.distanceToSquared(p2), pow);
+        let dt2 = Math.pow(p2.distanceToSquared(p3), pow);
+        if (dt1 < 1e-4) dt1 = 1;
+        if (dt0 < 1e-4) dt0 = dt1;
+        if (dt2 < 1e-4) dt2 = dt1;
+        px.initNonuniformCatmullRom(p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2);
+        py.initNonuniformCatmullRom(p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2);
+        pz.initNonuniformCatmullRom(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2);
+      } else if (this.curveType === "catmullrom") {
+        px.initCatmullRom(p0.x, p1.x, p2.x, p3.x, this.tension);
+        py.initCatmullRom(p0.y, p1.y, p2.y, p3.y, this.tension);
+        pz.initCatmullRom(p0.z, p1.z, p2.z, p3.z, this.tension);
+      }
+      point.set(
+        px.calc(weight),
+        py.calc(weight),
+        pz.calc(weight)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.points = [];
+      for (let i = 0, l = source.points.length; i < l; i++) {
+        const point = source.points[i];
+        this.points.push(point.clone());
+      }
+      this.closed = source.closed;
+      this.curveType = source.curveType;
+      this.tension = source.tension;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.points = [];
+      for (let i = 0, l = this.points.length; i < l; i++) {
+        const point = this.points[i];
+        data.points.push(point.toArray());
+      }
+      data.closed = this.closed;
+      data.curveType = this.curveType;
+      data.tension = this.tension;
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.points = [];
+      for (let i = 0, l = json.points.length; i < l; i++) {
+        const point = json.points[i];
+        this.points.push(new Vector3().fromArray(point));
+      }
+      this.closed = json.closed;
+      this.curveType = json.curveType;
+      this.tension = json.tension;
+      return this;
+    }
+  };
+  function CatmullRom(t, p0, p1, p2, p3) {
+    const v0 = (p2 - p0) * 0.5;
+    const v1 = (p3 - p1) * 0.5;
+    const t2 = t * t;
+    const t3 = t * t2;
+    return (2 * p1 - 2 * p2 + v0 + v1) * t3 + (-3 * p1 + 3 * p2 - 2 * v0 - v1) * t2 + v0 * t + p1;
+  }
+  function QuadraticBezierP0(t, p) {
+    const k = 1 - t;
+    return k * k * p;
+  }
+  function QuadraticBezierP1(t, p) {
+    return 2 * (1 - t) * t * p;
+  }
+  function QuadraticBezierP2(t, p) {
+    return t * t * p;
+  }
+  function QuadraticBezier(t, p0, p1, p2) {
+    return QuadraticBezierP0(t, p0) + QuadraticBezierP1(t, p1) + QuadraticBezierP2(t, p2);
+  }
+  function CubicBezierP0(t, p) {
+    const k = 1 - t;
+    return k * k * k * p;
+  }
+  function CubicBezierP1(t, p) {
+    const k = 1 - t;
+    return 3 * k * k * t * p;
+  }
+  function CubicBezierP2(t, p) {
+    return 3 * (1 - t) * t * t * p;
+  }
+  function CubicBezierP3(t, p) {
+    return t * t * t * p;
+  }
+  function CubicBezier(t, p0, p1, p2, p3) {
+    return CubicBezierP0(t, p0) + CubicBezierP1(t, p1) + CubicBezierP2(t, p2) + CubicBezierP3(t, p3);
+  }
+  var CubicBezierCurve = class extends Curve {
+    constructor(v0 = new Vector2(), v1 = new Vector2(), v2 = new Vector2(), v3 = new Vector2()) {
+      super();
+      this.isCubicBezierCurve = true;
+      this.type = "CubicBezierCurve";
+      this.v0 = v0;
+      this.v1 = v1;
+      this.v2 = v2;
+      this.v3 = v3;
+    }
+    getPoint(t, optionalTarget = new Vector2()) {
+      const point = optionalTarget;
+      const v0 = this.v0, v1 = this.v1, v2 = this.v2, v3 = this.v3;
+      point.set(
+        CubicBezier(t, v0.x, v1.x, v2.x, v3.x),
+        CubicBezier(t, v0.y, v1.y, v2.y, v3.y)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.v0.copy(source.v0);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      this.v3.copy(source.v3);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v0 = this.v0.toArray();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      data.v3 = this.v3.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v0.fromArray(json.v0);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      this.v3.fromArray(json.v3);
+      return this;
+    }
+  };
+  var CubicBezierCurve3 = class extends Curve {
+    constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3()) {
+      super();
+      this.isCubicBezierCurve3 = true;
+      this.type = "CubicBezierCurve3";
+      this.v0 = v0;
+      this.v1 = v1;
+      this.v2 = v2;
+      this.v3 = v3;
+    }
+    getPoint(t, optionalTarget = new Vector3()) {
+      const point = optionalTarget;
+      const v0 = this.v0, v1 = this.v1, v2 = this.v2, v3 = this.v3;
+      point.set(
+        CubicBezier(t, v0.x, v1.x, v2.x, v3.x),
+        CubicBezier(t, v0.y, v1.y, v2.y, v3.y),
+        CubicBezier(t, v0.z, v1.z, v2.z, v3.z)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.v0.copy(source.v0);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      this.v3.copy(source.v3);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v0 = this.v0.toArray();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      data.v3 = this.v3.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v0.fromArray(json.v0);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      this.v3.fromArray(json.v3);
+      return this;
+    }
+  };
+  var LineCurve = class extends Curve {
+    constructor(v1 = new Vector2(), v2 = new Vector2()) {
+      super();
+      this.isLineCurve = true;
+      this.type = "LineCurve";
+      this.v1 = v1;
+      this.v2 = v2;
+    }
+    getPoint(t, optionalTarget = new Vector2()) {
+      const point = optionalTarget;
+      if (t === 1) {
+        point.copy(this.v2);
+      } else {
+        point.copy(this.v2).sub(this.v1);
+        point.multiplyScalar(t).add(this.v1);
+      }
+      return point;
+    }
+    // Line curve is linear, so we can overwrite default getPointAt
+    getPointAt(u, optionalTarget) {
+      return this.getPoint(u, optionalTarget);
+    }
+    getTangent(t, optionalTarget = new Vector2()) {
+      return optionalTarget.subVectors(this.v2, this.v1).normalize();
+    }
+    getTangentAt(u, optionalTarget) {
+      return this.getTangent(u, optionalTarget);
+    }
+    copy(source) {
+      super.copy(source);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      return this;
+    }
+  };
+  var LineCurve3 = class extends Curve {
+    constructor(v1 = new Vector3(), v2 = new Vector3()) {
+      super();
+      this.isLineCurve3 = true;
+      this.type = "LineCurve3";
+      this.v1 = v1;
+      this.v2 = v2;
+    }
+    getPoint(t, optionalTarget = new Vector3()) {
+      const point = optionalTarget;
+      if (t === 1) {
+        point.copy(this.v2);
+      } else {
+        point.copy(this.v2).sub(this.v1);
+        point.multiplyScalar(t).add(this.v1);
+      }
+      return point;
+    }
+    // Line curve is linear, so we can overwrite default getPointAt
+    getPointAt(u, optionalTarget) {
+      return this.getPoint(u, optionalTarget);
+    }
+    getTangent(t, optionalTarget = new Vector3()) {
+      return optionalTarget.subVectors(this.v2, this.v1).normalize();
+    }
+    getTangentAt(u, optionalTarget) {
+      return this.getTangent(u, optionalTarget);
+    }
+    copy(source) {
+      super.copy(source);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      return this;
+    }
+  };
+  var QuadraticBezierCurve = class extends Curve {
+    constructor(v0 = new Vector2(), v1 = new Vector2(), v2 = new Vector2()) {
+      super();
+      this.isQuadraticBezierCurve = true;
+      this.type = "QuadraticBezierCurve";
+      this.v0 = v0;
+      this.v1 = v1;
+      this.v2 = v2;
+    }
+    getPoint(t, optionalTarget = new Vector2()) {
+      const point = optionalTarget;
+      const v0 = this.v0, v1 = this.v1, v2 = this.v2;
+      point.set(
+        QuadraticBezier(t, v0.x, v1.x, v2.x),
+        QuadraticBezier(t, v0.y, v1.y, v2.y)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.v0.copy(source.v0);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v0 = this.v0.toArray();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v0.fromArray(json.v0);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      return this;
+    }
+  };
+  var QuadraticBezierCurve3 = class extends Curve {
+    constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3()) {
+      super();
+      this.isQuadraticBezierCurve3 = true;
+      this.type = "QuadraticBezierCurve3";
+      this.v0 = v0;
+      this.v1 = v1;
+      this.v2 = v2;
+    }
+    getPoint(t, optionalTarget = new Vector3()) {
+      const point = optionalTarget;
+      const v0 = this.v0, v1 = this.v1, v2 = this.v2;
+      point.set(
+        QuadraticBezier(t, v0.x, v1.x, v2.x),
+        QuadraticBezier(t, v0.y, v1.y, v2.y),
+        QuadraticBezier(t, v0.z, v1.z, v2.z)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.v0.copy(source.v0);
+      this.v1.copy(source.v1);
+      this.v2.copy(source.v2);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.v0 = this.v0.toArray();
+      data.v1 = this.v1.toArray();
+      data.v2 = this.v2.toArray();
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.v0.fromArray(json.v0);
+      this.v1.fromArray(json.v1);
+      this.v2.fromArray(json.v2);
+      return this;
+    }
+  };
+  var SplineCurve = class extends Curve {
+    constructor(points = []) {
+      super();
+      this.isSplineCurve = true;
+      this.type = "SplineCurve";
+      this.points = points;
+    }
+    getPoint(t, optionalTarget = new Vector2()) {
+      const point = optionalTarget;
+      const points = this.points;
+      const p = (points.length - 1) * t;
+      const intPoint = Math.floor(p);
+      const weight = p - intPoint;
+      const p0 = points[intPoint === 0 ? intPoint : intPoint - 1];
+      const p1 = points[intPoint];
+      const p2 = points[intPoint > points.length - 2 ? points.length - 1 : intPoint + 1];
+      const p3 = points[intPoint > points.length - 3 ? points.length - 1 : intPoint + 2];
+      point.set(
+        CatmullRom(weight, p0.x, p1.x, p2.x, p3.x),
+        CatmullRom(weight, p0.y, p1.y, p2.y, p3.y)
+      );
+      return point;
+    }
+    copy(source) {
+      super.copy(source);
+      this.points = [];
+      for (let i = 0, l = source.points.length; i < l; i++) {
+        const point = source.points[i];
+        this.points.push(point.clone());
+      }
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.points = [];
+      for (let i = 0, l = this.points.length; i < l; i++) {
+        const point = this.points[i];
+        data.points.push(point.toArray());
+      }
+      return data;
+    }
+    fromJSON(json) {
+      super.fromJSON(json);
+      this.points = [];
+      for (let i = 0, l = json.points.length; i < l; i++) {
+        const point = json.points[i];
+        this.points.push(new Vector2().fromArray(point));
+      }
+      return this;
+    }
+  };
+  var Curves = /* @__PURE__ */ Object.freeze({
+    __proto__: null,
+    ArcCurve,
+    CatmullRomCurve3,
+    CubicBezierCurve,
+    CubicBezierCurve3,
+    EllipseCurve,
+    LineCurve,
+    LineCurve3,
+    QuadraticBezierCurve,
+    QuadraticBezierCurve3,
+    SplineCurve
+  });
   var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
     constructor(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
       super();
@@ -18303,6 +19087,165 @@
       return new _CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
     }
   };
+  var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
+    constructor(vertices = [], indices = [], radius = 1, detail = 0) {
+      super();
+      this.type = "PolyhedronGeometry";
+      this.parameters = {
+        vertices,
+        indices,
+        radius,
+        detail
+      };
+      const vertexBuffer = [];
+      const uvBuffer = [];
+      subdivide(detail);
+      applyRadius(radius);
+      generateUVs();
+      this.setAttribute("position", new Float32BufferAttribute(vertexBuffer, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(vertexBuffer.slice(), 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvBuffer, 2));
+      if (detail === 0) {
+        this.computeVertexNormals();
+      } else {
+        this.normalizeNormals();
+      }
+      function subdivide(detail2) {
+        const a = new Vector3();
+        const b = new Vector3();
+        const c = new Vector3();
+        for (let i = 0; i < indices.length; i += 3) {
+          getVertexByIndex(indices[i + 0], a);
+          getVertexByIndex(indices[i + 1], b);
+          getVertexByIndex(indices[i + 2], c);
+          subdivideFace(a, b, c, detail2);
+        }
+      }
+      function subdivideFace(a, b, c, detail2) {
+        const cols = detail2 + 1;
+        const v = [];
+        for (let i = 0; i <= cols; i++) {
+          v[i] = [];
+          const aj = a.clone().lerp(c, i / cols);
+          const bj = b.clone().lerp(c, i / cols);
+          const rows = cols - i;
+          for (let j = 0; j <= rows; j++) {
+            if (j === 0 && i === cols) {
+              v[i][j] = aj;
+            } else {
+              v[i][j] = aj.clone().lerp(bj, j / rows);
+            }
+          }
+        }
+        for (let i = 0; i < cols; i++) {
+          for (let j = 0; j < 2 * (cols - i) - 1; j++) {
+            const k = Math.floor(j / 2);
+            if (j % 2 === 0) {
+              pushVertex(v[i][k + 1]);
+              pushVertex(v[i + 1][k]);
+              pushVertex(v[i][k]);
+            } else {
+              pushVertex(v[i][k + 1]);
+              pushVertex(v[i + 1][k + 1]);
+              pushVertex(v[i + 1][k]);
+            }
+          }
+        }
+      }
+      function applyRadius(radius2) {
+        const vertex2 = new Vector3();
+        for (let i = 0; i < vertexBuffer.length; i += 3) {
+          vertex2.x = vertexBuffer[i + 0];
+          vertex2.y = vertexBuffer[i + 1];
+          vertex2.z = vertexBuffer[i + 2];
+          vertex2.normalize().multiplyScalar(radius2);
+          vertexBuffer[i + 0] = vertex2.x;
+          vertexBuffer[i + 1] = vertex2.y;
+          vertexBuffer[i + 2] = vertex2.z;
+        }
+      }
+      function generateUVs() {
+        const vertex2 = new Vector3();
+        for (let i = 0; i < vertexBuffer.length; i += 3) {
+          vertex2.x = vertexBuffer[i + 0];
+          vertex2.y = vertexBuffer[i + 1];
+          vertex2.z = vertexBuffer[i + 2];
+          const u = azimuth(vertex2) / 2 / Math.PI + 0.5;
+          const v = inclination(vertex2) / Math.PI + 0.5;
+          uvBuffer.push(u, 1 - v);
+        }
+        correctUVs();
+        correctSeam();
+      }
+      function correctSeam() {
+        for (let i = 0; i < uvBuffer.length; i += 6) {
+          const x0 = uvBuffer[i + 0];
+          const x1 = uvBuffer[i + 2];
+          const x2 = uvBuffer[i + 4];
+          const max = Math.max(x0, x1, x2);
+          const min = Math.min(x0, x1, x2);
+          if (max > 0.9 && min < 0.1) {
+            if (x0 < 0.2) uvBuffer[i + 0] += 1;
+            if (x1 < 0.2) uvBuffer[i + 2] += 1;
+            if (x2 < 0.2) uvBuffer[i + 4] += 1;
+          }
+        }
+      }
+      function pushVertex(vertex2) {
+        vertexBuffer.push(vertex2.x, vertex2.y, vertex2.z);
+      }
+      function getVertexByIndex(index, vertex2) {
+        const stride = index * 3;
+        vertex2.x = vertices[stride + 0];
+        vertex2.y = vertices[stride + 1];
+        vertex2.z = vertices[stride + 2];
+      }
+      function correctUVs() {
+        const a = new Vector3();
+        const b = new Vector3();
+        const c = new Vector3();
+        const centroid = new Vector3();
+        const uvA = new Vector2();
+        const uvB = new Vector2();
+        const uvC = new Vector2();
+        for (let i = 0, j = 0; i < vertexBuffer.length; i += 9, j += 6) {
+          a.set(vertexBuffer[i + 0], vertexBuffer[i + 1], vertexBuffer[i + 2]);
+          b.set(vertexBuffer[i + 3], vertexBuffer[i + 4], vertexBuffer[i + 5]);
+          c.set(vertexBuffer[i + 6], vertexBuffer[i + 7], vertexBuffer[i + 8]);
+          uvA.set(uvBuffer[j + 0], uvBuffer[j + 1]);
+          uvB.set(uvBuffer[j + 2], uvBuffer[j + 3]);
+          uvC.set(uvBuffer[j + 4], uvBuffer[j + 5]);
+          centroid.copy(a).add(b).add(c).divideScalar(3);
+          const azi = azimuth(centroid);
+          correctUV(uvA, j + 0, a, azi);
+          correctUV(uvB, j + 2, b, azi);
+          correctUV(uvC, j + 4, c, azi);
+        }
+      }
+      function correctUV(uv, stride, vector, azimuth2) {
+        if (azimuth2 < 0 && uv.x === 1) {
+          uvBuffer[stride] = uv.x - 1;
+        }
+        if (vector.x === 0 && vector.z === 0) {
+          uvBuffer[stride] = azimuth2 / 2 / Math.PI + 0.5;
+        }
+      }
+      function azimuth(vector) {
+        return Math.atan2(vector.z, -vector.x);
+      }
+      function inclination(vector) {
+        return Math.atan2(-vector.y, Math.sqrt(vector.x * vector.x + vector.z * vector.z));
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    static fromJSON(data) {
+      return new _PolyhedronGeometry(data.vertices, data.indices, data.radius, data.details);
+    }
+  };
   var _v0 = /* @__PURE__ */ new Vector3();
   var _v1$1 = /* @__PURE__ */ new Vector3();
   var _normal = /* @__PURE__ */ new Vector3();
@@ -18387,6 +19330,120 @@
       super.copy(source);
       this.parameters = Object.assign({}, source.parameters);
       return this;
+    }
+  };
+  var IcosahedronGeometry = class _IcosahedronGeometry extends PolyhedronGeometry {
+    constructor(radius = 1, detail = 0) {
+      const t = (1 + Math.sqrt(5)) / 2;
+      const vertices = [
+        -1,
+        t,
+        0,
+        1,
+        t,
+        0,
+        -1,
+        -t,
+        0,
+        1,
+        -t,
+        0,
+        0,
+        -1,
+        t,
+        0,
+        1,
+        t,
+        0,
+        -1,
+        -t,
+        0,
+        1,
+        -t,
+        t,
+        0,
+        -1,
+        t,
+        0,
+        1,
+        -t,
+        0,
+        -1,
+        -t,
+        0,
+        1
+      ];
+      const indices = [
+        0,
+        11,
+        5,
+        0,
+        5,
+        1,
+        0,
+        1,
+        7,
+        0,
+        7,
+        10,
+        0,
+        10,
+        11,
+        1,
+        5,
+        9,
+        5,
+        11,
+        4,
+        11,
+        10,
+        2,
+        10,
+        7,
+        6,
+        7,
+        1,
+        8,
+        3,
+        9,
+        4,
+        3,
+        4,
+        2,
+        3,
+        2,
+        6,
+        3,
+        6,
+        8,
+        3,
+        8,
+        9,
+        4,
+        9,
+        5,
+        2,
+        4,
+        11,
+        6,
+        2,
+        10,
+        8,
+        6,
+        7,
+        9,
+        8,
+        1
+      ];
+      super(vertices, indices, radius, detail);
+      this.type = "IcosahedronGeometry";
+      this.parameters = {
+        radius,
+        detail
+      };
+    }
+    static fromJSON(data) {
+      return new _IcosahedronGeometry(data.radius, data.detail);
     }
   };
   var SphereGeometry = class _SphereGeometry extends BufferGeometry {
@@ -18517,6 +19574,103 @@
     }
     static fromJSON(data) {
       return new _TorusGeometry(data.radius, data.tube, data.radialSegments, data.tubularSegments, data.arc);
+    }
+  };
+  var TubeGeometry = class _TubeGeometry extends BufferGeometry {
+    constructor(path = new QuadraticBezierCurve3(new Vector3(-1, -1, 0), new Vector3(-1, 1, 0), new Vector3(1, 1, 0)), tubularSegments = 64, radius = 1, radialSegments = 8, closed = false) {
+      super();
+      this.type = "TubeGeometry";
+      this.parameters = {
+        path,
+        tubularSegments,
+        radius,
+        radialSegments,
+        closed
+      };
+      const frames = path.computeFrenetFrames(tubularSegments, closed);
+      this.tangents = frames.tangents;
+      this.normals = frames.normals;
+      this.binormals = frames.binormals;
+      const vertex2 = new Vector3();
+      const normal = new Vector3();
+      const uv = new Vector2();
+      let P = new Vector3();
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+      generateBufferData();
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+      function generateBufferData() {
+        for (let i = 0; i < tubularSegments; i++) {
+          generateSegment(i);
+        }
+        generateSegment(closed === false ? tubularSegments : 0);
+        generateUVs();
+        generateIndices();
+      }
+      function generateSegment(i) {
+        P = path.getPointAt(i / tubularSegments, P);
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+        for (let j = 0; j <= radialSegments; j++) {
+          const v = j / radialSegments * Math.PI * 2;
+          const sin = Math.sin(v);
+          const cos = -Math.cos(v);
+          normal.x = cos * N.x + sin * B.x;
+          normal.y = cos * N.y + sin * B.y;
+          normal.z = cos * N.z + sin * B.z;
+          normal.normalize();
+          normals.push(normal.x, normal.y, normal.z);
+          vertex2.x = P.x + radius * normal.x;
+          vertex2.y = P.y + radius * normal.y;
+          vertex2.z = P.z + radius * normal.z;
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+        }
+      }
+      function generateIndices() {
+        for (let j = 1; j <= tubularSegments; j++) {
+          for (let i = 1; i <= radialSegments; i++) {
+            const a = (radialSegments + 1) * (j - 1) + (i - 1);
+            const b = (radialSegments + 1) * j + (i - 1);
+            const c = (radialSegments + 1) * j + i;
+            const d = (radialSegments + 1) * (j - 1) + i;
+            indices.push(a, b, d);
+            indices.push(b, c, d);
+          }
+        }
+      }
+      function generateUVs() {
+        for (let i = 0; i <= tubularSegments; i++) {
+          for (let j = 0; j <= radialSegments; j++) {
+            uv.x = i / tubularSegments;
+            uv.y = j / radialSegments;
+            uvs.push(uv.x, uv.y);
+          }
+        }
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.path = this.parameters.path.toJSON();
+      return data;
+    }
+    static fromJSON(data) {
+      return new _TubeGeometry(
+        new Curves[data.path.type]().fromJSON(data.path),
+        data.tubularSegments,
+        data.radius,
+        data.radialSegments,
+        data.closed
+      );
     }
   };
   var MeshStandardMaterial = class extends Material {
@@ -19972,7 +21126,7 @@
         scope.object.updateProjectionMatrix();
         scope.dispatchEvent(_changeEvent);
         scope.update();
-        state = STATE.NONE;
+        state = STATE2.NONE;
       };
       this.update = (function() {
         const offset = new Vector3();
@@ -19987,7 +21141,7 @@
           offset.copy(position).sub(scope.target);
           offset.applyQuaternion(quat);
           spherical.setFromVector3(offset);
-          if (scope.autoRotate && state === STATE.NONE) {
+          if (scope.autoRotate && state === STATE2.NONE) {
             rotateLeft(getAutoRotationAngle(deltaTime));
           }
           if (scope.enableDamping) {
@@ -20105,7 +21259,7 @@
         }
       };
       const scope = this;
-      const STATE = {
+      const STATE2 = {
         NONE: -1,
         ROTATE: 0,
         DOLLY: 1,
@@ -20115,7 +21269,7 @@
         TOUCH_DOLLY_PAN: 5,
         TOUCH_DOLLY_ROTATE: 6
       };
-      let state = STATE.NONE;
+      let state = STATE2.NONE;
       const EPS = 1e-6;
       const spherical = new Spherical();
       const sphericalDelta = new Spherical();
@@ -20427,7 +21581,7 @@
           scope.domElement.removeEventListener("pointerup", onPointerUp);
         }
         scope.dispatchEvent(_endEvent);
-        state = STATE.NONE;
+        state = STATE2.NONE;
       }
       function onMouseDown(event) {
         let mouseAction;
@@ -20448,55 +21602,55 @@
           case MOUSE.DOLLY:
             if (scope.enableZoom === false) return;
             handleMouseDownDolly(event);
-            state = STATE.DOLLY;
+            state = STATE2.DOLLY;
             break;
           case MOUSE.ROTATE:
             if (event.ctrlKey || event.metaKey || event.shiftKey) {
               if (scope.enablePan === false) return;
               handleMouseDownPan(event);
-              state = STATE.PAN;
+              state = STATE2.PAN;
             } else {
               if (scope.enableRotate === false) return;
               handleMouseDownRotate(event);
-              state = STATE.ROTATE;
+              state = STATE2.ROTATE;
             }
             break;
           case MOUSE.PAN:
             if (event.ctrlKey || event.metaKey || event.shiftKey) {
               if (scope.enableRotate === false) return;
               handleMouseDownRotate(event);
-              state = STATE.ROTATE;
+              state = STATE2.ROTATE;
             } else {
               if (scope.enablePan === false) return;
               handleMouseDownPan(event);
-              state = STATE.PAN;
+              state = STATE2.PAN;
             }
             break;
           default:
-            state = STATE.NONE;
+            state = STATE2.NONE;
         }
-        if (state !== STATE.NONE) {
+        if (state !== STATE2.NONE) {
           scope.dispatchEvent(_startEvent);
         }
       }
       function onMouseMove(event) {
         switch (state) {
-          case STATE.ROTATE:
+          case STATE2.ROTATE:
             if (scope.enableRotate === false) return;
             handleMouseMoveRotate(event);
             break;
-          case STATE.DOLLY:
+          case STATE2.DOLLY:
             if (scope.enableZoom === false) return;
             handleMouseMoveDolly(event);
             break;
-          case STATE.PAN:
+          case STATE2.PAN:
             if (scope.enablePan === false) return;
             handleMouseMovePan(event);
             break;
         }
       }
       function onMouseWheel(event) {
-        if (scope.enabled === false || scope.enableZoom === false || state !== STATE.NONE) return;
+        if (scope.enabled === false || scope.enableZoom === false || state !== STATE2.NONE) return;
         event.preventDefault();
         scope.dispatchEvent(_startEvent);
         handleMouseWheel(event);
@@ -20514,15 +21668,15 @@
               case TOUCH.ROTATE:
                 if (scope.enableRotate === false) return;
                 handleTouchStartRotate(event);
-                state = STATE.TOUCH_ROTATE;
+                state = STATE2.TOUCH_ROTATE;
                 break;
               case TOUCH.PAN:
                 if (scope.enablePan === false) return;
                 handleTouchStartPan(event);
-                state = STATE.TOUCH_PAN;
+                state = STATE2.TOUCH_PAN;
                 break;
               default:
-                state = STATE.NONE;
+                state = STATE2.NONE;
             }
             break;
           case 2:
@@ -20530,49 +21684,49 @@
               case TOUCH.DOLLY_PAN:
                 if (scope.enableZoom === false && scope.enablePan === false) return;
                 handleTouchStartDollyPan(event);
-                state = STATE.TOUCH_DOLLY_PAN;
+                state = STATE2.TOUCH_DOLLY_PAN;
                 break;
               case TOUCH.DOLLY_ROTATE:
                 if (scope.enableZoom === false && scope.enableRotate === false) return;
                 handleTouchStartDollyRotate(event);
-                state = STATE.TOUCH_DOLLY_ROTATE;
+                state = STATE2.TOUCH_DOLLY_ROTATE;
                 break;
               default:
-                state = STATE.NONE;
+                state = STATE2.NONE;
             }
             break;
           default:
-            state = STATE.NONE;
+            state = STATE2.NONE;
         }
-        if (state !== STATE.NONE) {
+        if (state !== STATE2.NONE) {
           scope.dispatchEvent(_startEvent);
         }
       }
       function onTouchMove(event) {
         trackPointer(event);
         switch (state) {
-          case STATE.TOUCH_ROTATE:
+          case STATE2.TOUCH_ROTATE:
             if (scope.enableRotate === false) return;
             handleTouchMoveRotate(event);
             scope.update();
             break;
-          case STATE.TOUCH_PAN:
+          case STATE2.TOUCH_PAN:
             if (scope.enablePan === false) return;
             handleTouchMovePan(event);
             scope.update();
             break;
-          case STATE.TOUCH_DOLLY_PAN:
+          case STATE2.TOUCH_DOLLY_PAN:
             if (scope.enableZoom === false && scope.enablePan === false) return;
             handleTouchMoveDollyPan(event);
             scope.update();
             break;
-          case STATE.TOUCH_DOLLY_ROTATE:
+          case STATE2.TOUCH_DOLLY_ROTATE:
             if (scope.enableZoom === false && scope.enableRotate === false) return;
             handleTouchMoveDollyRotate(event);
             scope.update();
             break;
           default:
-            state = STATE.NONE;
+            state = STATE2.NONE;
         }
       }
       function onContextMenu(event) {
@@ -20629,6 +21783,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
+    renderer.localClippingEnabled = true;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     containerEl.appendChild(renderer.domElement);
@@ -20710,6 +21865,11 @@
 
   // assets/3d/textures.js
   var textureCache = /* @__PURE__ */ new Map();
+  function finalizeTexture(texture) {
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }
   function createConcreteTexture(size = 512) {
     if (textureCache.has("concrete")) return textureCache.get("concrete");
     const canvas = document.createElement("canvas");
@@ -20748,7 +21908,7 @@
       ctx.fill();
       ctx.restore();
     }
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(2, 2);
@@ -20778,7 +21938,7 @@
       ctx.lineTo(size, y + size * 0.15);
       ctx.stroke();
     }
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(4, 4);
@@ -20803,7 +21963,7 @@
       data[i + 3] = 255;
     }
     ctx.putImageData(imgData, 0, 0);
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(3, 3);
@@ -20836,7 +21996,7 @@
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(3, 3);
@@ -20866,7 +22026,7 @@
       ctx.arc(x - 0.5, y - 0.5, rad * 0.9, 0, Math.PI * 1.2);
       ctx.stroke();
     }
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(2, 2);
@@ -20895,7 +22055,7 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    const texture = new CanvasTexture(canvas);
+    const texture = finalizeTexture(new CanvasTexture(canvas));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(2, 2);
@@ -20904,7 +22064,7 @@
   }
 
   // assets/3d/layers/layer1-slab.js
-  function createLayer1(dimensions = { width: 5, depth: 3, height: 0.75 }) {
+  function createLayer1(dimensions = { width: 5, depth: 3, height: 0.8 }) {
     const { width: W, depth: D, height: H } = dimensions;
     const group = new Group();
     group.name = "Layer1_PerviousSlab";
@@ -20946,36 +22106,44 @@
     curbMesh.position.y = H / 2 + 0.02;
     group.add(curbMesh);
     const localPins = [
-      { id: 1, name: "Pore Matrix (15%\u201335% Voids)", position: new Vector3(-1.2, H / 2, 0.4) },
-      { id: 2, name: "Alkaline Buffering (pH 8.0\u20139.5)", position: new Vector3(0.5, 0, D / 2) },
-      { id: 3, name: "2%\u20135% Slope & Perimeter Seal", position: new Vector3(W / 2, H / 2, -0.5) }
+      { id: 1, feature: "pores", name: "Pore Matrix (15%\u201335% Voids)", position: new Vector3(-1.2, H / 2, 0.4) },
+      { id: 2, feature: "ph", name: "Alkaline Buffering (pH 8.0\u20139.5)", position: new Vector3(0.5, 0, D / 2) },
+      { id: 3, feature: "slope", name: "2%\u20135% Slope & Perimeter Seal", position: new Vector3(W / 2, H / 2, -0.5) }
     ];
+    const materials = [material, curbMat];
     function setHighlight(active) {
-      if (active) {
-        material.emissive = new Color("#0D7377");
-        material.emissiveIntensity = 0.25;
-        material.opacity = 1;
-      } else {
-        material.emissive = new Color(0);
-        material.emissiveIntensity = 0;
-        material.opacity = 0.22;
-      }
+      material.emissive = new Color(active ? "#0D7377" : "#000000");
+      material.emissiveIntensity = active ? 0.25 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (!["pores", "ph", "slope"].includes(featureId)) return;
+      setHighlight(active);
+    }
+    function setOpacity(value) {
+      material.opacity = value;
+      curbMat.opacity = value * 0.85;
+    }
+    function setFlowClipping(planes) {
+      materials.forEach((mat) => {
+        mat.clippingPlanes = planes;
+        mat.needsUpdate = true;
+      });
     }
     return {
       group,
       mesh,
       localPins,
+      occluders: [mesh, curbMesh],
       setHighlight,
-      setOpacity: (val) => {
-        material.opacity = val;
-        curbMat.opacity = val * 0.85;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
 
   // assets/3d/layers/layer2-geotextile.js
-  function createLayer2(dimensions = { width: 5, depth: 3, height: 0.35 }) {
+  function createLayer2(dimensions = { width: 5, depth: 3, height: 0.5 }) {
     const { width: W, depth: D, height: H } = dimensions;
     const group = new Group();
     group.name = "Layer2_ChokerGeotextile";
@@ -21013,36 +22181,40 @@
     geoMesh.position.y = -H / 2 + geoHeight / 2;
     group.add(geoMesh);
     const localPins = [
-      { id: 1, name: "5\u201310 mm Choker & Bedding Stone", position: new Vector3(-1.4, H / 2, 0.2) },
-      { id: 2, name: "Non-Woven Geotextile Membrane", position: new Vector3(0, -H / 2, D / 2) },
-      { id: 3, name: "Aerobic Hydrocarbon Bioreactor Zone", position: new Vector3(1.5, 0, -0.3) }
+      { id: 1, feature: "choker", name: "5\u201310 mm Choker & Bedding Stone", position: new Vector3(-1.4, H / 2, 0.2) },
+      { id: 2, feature: "geotextile", name: "Non-Woven Geotextile Membrane", position: new Vector3(0, -H / 2, D / 2) },
+      { id: 3, feature: "bioreactor", name: "Aerobic Hydrocarbon Bioreactor Zone", position: new Vector3(1.5, 0, -0.3) }
     ];
+    const materials = [stoneMat, geoMat];
     function setHighlight(active) {
-      if (active) {
-        stoneMat.emissive = new Color("#0D7377");
-        stoneMat.emissiveIntensity = 0.25;
-        geoMat.emissive = new Color("#28A7AC");
-        geoMat.emissiveIntensity = 0.35;
-        stoneMat.opacity = 1;
-        geoMat.opacity = 0.95;
-      } else {
-        stoneMat.emissive = new Color(0);
-        stoneMat.emissiveIntensity = 0;
-        geoMat.emissive = new Color(0);
-        geoMat.emissiveIntensity = 0;
-        stoneMat.opacity = 0.22;
-        geoMat.opacity = 0.22;
-      }
+      stoneMat.emissive = new Color(active ? "#0D7377" : "#000000");
+      stoneMat.emissiveIntensity = active ? 0.25 : 0;
+      geoMat.emissive = new Color(active ? "#28A7AC" : "#000000");
+      geoMat.emissiveIntensity = active ? 0.35 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (!["choker", "geotextile", "bioreactor"].includes(featureId)) return;
+      setHighlight(active);
+    }
+    function setOpacity(value) {
+      stoneMat.opacity = value;
+      geoMat.opacity = value * 0.95;
+    }
+    function setFlowClipping(planes) {
+      materials.forEach((mat) => {
+        mat.clippingPlanes = planes;
+        mat.needsUpdate = true;
+      });
     }
     return {
       group,
       mesh: stoneMesh,
       localPins,
+      occluders: [stoneMesh, geoMesh],
       setHighlight,
-      setOpacity: (val) => {
-        stoneMat.opacity = val;
-        geoMat.opacity = val * 0.95;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
@@ -21069,29 +22241,34 @@
     mesh.receiveShadow = true;
     group.add(mesh);
     const localPins = [
-      { id: 1, name: "Graded Washed Silica Sand Matrix", position: new Vector3(-1, H / 2, 0.5) },
-      { id: 2, name: "Anti-Blinding Pre-Filter Barrier", position: new Vector3(0.8, -H / 2, D / 2) },
-      { id: 3, name: "Uniform Hydraulic Distribution", position: new Vector3(1.8, 0, 0) }
+      { id: 1, feature: "sand", name: "Graded Washed Silica Sand Matrix", position: new Vector3(-1, H / 2, 0.5) },
+      { id: 2, feature: "barrier", name: "Anti-Blinding Pre-Filter Barrier", position: new Vector3(0.8, -H / 2, D / 2) },
+      { id: 3, feature: "distribution", name: "Uniform Hydraulic Distribution", position: new Vector3(1.8, 0, 0) }
     ];
     function setHighlight(active) {
-      if (active) {
-        material.emissive = new Color("#D4A373");
-        material.emissiveIntensity = 0.3;
-        material.opacity = 1;
-      } else {
-        material.emissive = new Color(0);
-        material.emissiveIntensity = 0;
-        material.opacity = 0.22;
-      }
+      material.emissive = new Color(active ? "#D4A373" : "#000000");
+      material.emissiveIntensity = active ? 0.3 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (!["sand", "barrier", "distribution"].includes(featureId)) return;
+      setHighlight(active);
+    }
+    function setOpacity(value) {
+      material.opacity = value;
+    }
+    function setFlowClipping(planes) {
+      material.clippingPlanes = planes;
+      material.needsUpdate = true;
     }
     return {
       group,
       mesh,
       localPins,
+      occluders: [mesh],
       setHighlight,
-      setOpacity: (val) => {
-        material.opacity = val;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
@@ -21118,29 +22295,34 @@
     mesh.receiveShadow = true;
     group.add(mesh);
     const localPins = [
-      { id: 1, name: "High-Surface-Area Carbon Granules", position: new Vector3(-1.5, 0.1, D / 2) },
-      { id: 2, name: "Anionic Surfactant & Detergent Capture", position: new Vector3(0, H / 2, 0) },
-      { id: 3, name: "Dual-Stage Polishing Performance", position: new Vector3(1.6, -H / 2, 0.6) }
+      { id: 1, feature: "carbon", name: "High-Surface-Area Carbon Granules", position: new Vector3(-1.5, 0.1, D / 2) },
+      { id: 2, feature: "surfactant", name: "Anionic Surfactant & Detergent Capture", position: new Vector3(0, H / 2, 0) },
+      { id: 3, feature: "polishing", name: "Dual-Stage Polishing Performance", position: new Vector3(1.6, -H / 2, 0.6) }
     ];
     function setHighlight(active) {
-      if (active) {
-        material.emissive = new Color("#0D7377");
-        material.emissiveIntensity = 0.35;
-        material.opacity = 1;
-      } else {
-        material.emissive = new Color(0);
-        material.emissiveIntensity = 0;
-        material.opacity = 0.22;
-      }
+      material.emissive = new Color(active ? "#0D7377" : "#000000");
+      material.emissiveIntensity = active ? 0.35 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (!["carbon", "surfactant", "polishing"].includes(featureId)) return;
+      setHighlight(active);
+    }
+    function setOpacity(value) {
+      material.opacity = value;
+    }
+    function setFlowClipping(planes) {
+      material.clippingPlanes = planes;
+      material.needsUpdate = true;
     }
     return {
       group,
       mesh,
       localPins,
+      occluders: [mesh],
       setHighlight,
-      setOpacity: (val) => {
-        material.opacity = val;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
@@ -21167,253 +22349,871 @@
     mesh.receiveShadow = true;
     group.add(mesh);
     const localPins = [
-      { id: 1, name: "Vesicular Volcanic Pumice Matrix", position: new Vector3(-1.4, 0, D / 2) },
-      { id: 2, name: "Heavy Metal Cation Exchange Sites", position: new Vector3(0.3, H / 2, -0.2) },
-      { id: 3, name: "Locally Sourced Low-Cost Media (SDG 1 & 9)", position: new Vector3(W / 2, 0, 0.5) }
+      { id: 1, feature: "pumice", name: "Vesicular Volcanic Pumice Matrix", position: new Vector3(-1.4, 0, D / 2) },
+      { id: 2, feature: "metals", name: "Heavy Metal Cation Exchange Sites", position: new Vector3(0.3, H / 2, -0.2) },
+      { id: 3, feature: "local-media", name: "Locally Sourced Low-Cost Media (SDG 1 & 9)", position: new Vector3(W / 2, 0, 0.5) }
     ];
     function setHighlight(active) {
-      if (active) {
-        material.emissive = new Color("#28A7AC");
-        material.emissiveIntensity = 0.25;
-        material.opacity = 1;
-      } else {
-        material.emissive = new Color(0);
-        material.emissiveIntensity = 0;
-        material.opacity = 0.22;
-      }
+      material.emissive = new Color(active ? "#28A7AC" : "#000000");
+      material.emissiveIntensity = active ? 0.25 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (!["pumice", "metals", "local-media"].includes(featureId)) return;
+      setHighlight(active);
+    }
+    function setOpacity(value) {
+      material.opacity = value;
+    }
+    function setFlowClipping(planes) {
+      material.clippingPlanes = planes;
+      material.needsUpdate = true;
     }
     return {
       group,
       mesh,
       localPins,
+      occluders: [mesh],
       setHighlight,
-      setOpacity: (val) => {
-        material.opacity = val;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
 
+  // assets/3d/prototype-layout.js
+  var FOOTPRINT = Object.freeze({ width: 5, depth: 3 });
+  var STACK_TOP = 2;
+  var LAYER_HEIGHTS = Object.freeze([0.8, 0.5, 0.6, 0.8, 0.8, 0.55, 1.1]);
+  var LAYER_NAMES = Object.freeze([
+    "Pervious Concrete Slab",
+    "Choker Course & Geotextile",
+    "Silica Sand Filter Bed",
+    "Activated Carbon Adsorption",
+    "Volcanic Pumice Mineral Bed",
+    "Perforated Underdrain",
+    "Gravity Oil Separator"
+  ]);
+  var STACK_BOTTOM = STACK_TOP - LAYER_HEIGHTS.slice(0, 6).reduce((sum, heights) => sum + heights, 0);
+  var CASING_TOP = 2.1;
+  var CASING_BASE = STACK_BOTTOM - 0.1;
+  var CASING_HEIGHT = CASING_TOP - CASING_BASE;
+  var CASING = Object.freeze({
+    width: 5.25,
+    depth: 3.25,
+    top: CASING_TOP,
+    base: CASING_BASE,
+    height: CASING_HEIGHT,
+    centerY: (CASING_TOP + CASING_BASE) / 2
+  });
+  var SEPARATOR_TOP = CASING_BASE;
+  var SEPARATOR_HEIGHT = LAYER_HEIGHTS[6];
+  var SEPARATOR_CENTER_Y = SEPARATOR_TOP - SEPARATOR_HEIGHT / 2;
+  var SEPARATOR_BOTTOM = SEPARATOR_TOP - SEPARATOR_HEIGHT;
+  var ASSEMBLED_Y = (() => {
+    const positions = [];
+    let top = STACK_TOP;
+    for (let index = 0; index < 6; index += 1) {
+      const height = LAYER_HEIGHTS[index];
+      positions.push(top - height / 2);
+      top -= height;
+    }
+    positions.push(SEPARATOR_CENTER_Y);
+    return Object.freeze(positions);
+  })();
+  var EXPLODED = Object.freeze({ topCentre: 3.3, gap: 1.15 });
+  var EXPLODED_Y = Object.freeze(
+    LAYER_HEIGHTS.map((_, index) => EXPLODED.topCentre - index * EXPLODED.gap)
+  );
+  var UNDERDRAIN = Object.freeze({
+    pipeRadius: 0.18,
+    pipeY: ASSEMBLED_Y[5] - 0.045,
+    pipeStartX: -2.05,
+    pipeEndX: 2.55,
+    elbowCenterX: -2.05,
+    elbowCenterY: ASSEMBLED_Y[5] - 0.045,
+    elbowRadius: 0.24,
+    downspoutEndY: SEPARATOR_TOP - 0.18,
+    pipeCenterX: 0.25,
+    samplingPortX: 2.72,
+    samplingPortTopY: -1.3,
+    pipeSlots: Object.freeze({ firstX: -1.75, lastX: 2.35, count: 17 })
+  });
+  var SEPARATOR = Object.freeze({
+    width: 4.8,
+    depth: 2.4,
+    wallThickness: 0.06,
+    top: SEPARATOR_TOP,
+    bottom: SEPARATOR_BOTTOM,
+    centerY: SEPARATOR_CENTER_Y,
+    innerWidth: 4.8 - 0.12,
+    chamberA: Object.freeze({ minX: -2.34, maxX: -0.06, inletX: -2.05 }),
+    chamberB: Object.freeze({ minX: 0.06, maxX: 2.34, outletX: 2.4 }),
+    weir: Object.freeze({ x: 0, crestY: SEPARATOR_TOP - 0.62 }),
+    waterLevelY: SEPARATOR_TOP - 0.62,
+    reuseWaterLevelY: SEPARATOR_TOP - 0.7,
+    waterBottomY: SEPARATOR_BOTTOM + 0.07,
+    baffles: Object.freeze([
+      { x: -1.75, type: "underflow", topY: -2.45, bottomY: SEPARATOR_BOTTOM + 0.02 },
+      { x: -1.15, type: "overflow", topY: -2.92, bottomY: SEPARATOR_BOTTOM + 0.02 },
+      { x: -0.55, type: "underflow", topY: -2.45, bottomY: SEPARATOR_BOTTOM + 0.02 }
+    ]),
+    oilFilmY: SEPARATOR_TOP - 0.66,
+    telemetry: Object.freeze({
+      enclosure: Object.freeze({ x: 1.45, y: SEPARATOR_TOP + 0.14, z: -0.62 }),
+      levelProbe: Object.freeze({ x: 1.45, y: SEPARATOR_TOP + 0.02, z: -0.25 }),
+      turbidityProbe: Object.freeze({ x: -0.18, y: SEPARATOR_TOP - 0.32, z: 0.2 })
+    })
+  });
+  function layerDimensions(index) {
+    return {
+      width: FOOTPRINT.width,
+      depth: FOOTPRINT.depth,
+      height: LAYER_HEIGHTS[index]
+    };
+  }
+  var CAMERA_PRESETS = Object.freeze({
+    overview: Object.freeze({
+      position: Object.freeze({ x: 8.6, y: 4.6, z: 9.6 }),
+      target: Object.freeze({ x: 0, y: -0.55, z: 0 })
+    }),
+    flow: Object.freeze({
+      position: Object.freeze({ x: 8.2, y: 3.9, z: 9.2 }),
+      target: Object.freeze({ x: 0, y: -0.9, z: 0 })
+    })
+  });
+  var ROUTE_STAGE_NAMES = Object.freeze([
+    "surface",
+    "slab",
+    "choker",
+    "sand",
+    "charcoal",
+    "pumice",
+    "gravel",
+    "collector",
+    "elbow",
+    "chamber-a",
+    "baffle-1",
+    "baffle-2",
+    "baffle-3",
+    "weir",
+    "reuse-tank"
+  ]);
+
   // assets/3d/layers/layer6-underdrain.js
+  function createSlotAlphaTexture(size = 512) {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#000000";
+    const columns = 8;
+    const rows = 16;
+    const gapX = size / columns;
+    const gapY = size / rows;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < columns; col++) {
+        const x = col * gapX + gapX * 0.34;
+        const y = row * gapY + gapY * 0.22;
+        ctx.fillRect(x, y, gapX * 0.32, gapY * 0.56);
+      }
+    }
+    const texture = new CanvasTexture(canvas);
+    texture.wrapS = RepeatWrapping;
+    texture.wrapT = RepeatWrapping;
+    texture.repeat.set(1, 1);
+    return texture;
+  }
+  function setMaterialOpacity(material, value) {
+    if (!material) return;
+    material.opacity = value;
+    material.transparent = value < 0.999;
+    material.depthWrite = value > 0.98;
+  }
   function createLayer6(dimensions = { width: 5, depth: 3, height: 0.55 }) {
     const { width: W, depth: D, height: H } = dimensions;
     const group = new Group();
     group.name = "Layer6_UnderdrainPlumbing";
+    const layerCenterY = ASSEMBLED_Y[5];
+    const localPipeY = UNDERDRAIN.pipeY - layerCenterY;
     const gravelTex = createGravelTexture();
-    const gravelGeom = new BoxGeometry(W, H, D, 6, 2, 6);
+    const slotAlpha = createSlotAlphaTexture();
+    const gravelGeom = new BoxGeometry(W, H, D, 8, 2, 8);
     const gravelMat = new MeshStandardMaterial({
       map: gravelTex,
       bumpMap: gravelTex,
-      bumpScale: 0.04,
-      roughness: 0.85,
-      metalness: 0.05,
-      color: "#525B68",
-      transparent: true,
+      bumpScale: 0.045,
+      roughness: 0.9,
+      metalness: 0.04,
+      color: "#59616C",
+      transparent: false,
       opacity: 1
     });
     const gravelMesh = new Mesh(gravelGeom, gravelMat);
     gravelMesh.castShadow = true;
+    gravelMesh.receiveShadow = true;
     group.add(gravelMesh);
-    const pipeRadius = 0.18;
-    const pipeLength = W + 0.8;
-    const pipeGeom = new CylinderGeometry(pipeRadius, pipeRadius, pipeLength, 24);
+    const stoneGeom = new IcosahedronGeometry(0.085, 0);
+    const stoneMat = new MeshStandardMaterial({
+      color: "#7B8490",
+      roughness: 0.82,
+      metalness: 0.04
+    });
+    const stoneCount = 64;
+    const stones = new InstancedMesh(stoneGeom, stoneMat, stoneCount);
+    const dummy = new Object3D();
+    let seed = 7;
+    const random = () => {
+      seed = seed * 16807 % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < stoneCount; i++) {
+      dummy.position.set(
+        (random() - 0.5) * (W - 0.2),
+        H / 2 + 0.02 + random() * 0.035,
+        (random() - 0.5) * (D - 0.2)
+      );
+      dummy.rotation.set(random() * Math.PI, random() * Math.PI, random() * Math.PI);
+      const scale = 0.7 + random() * 0.8;
+      dummy.scale.set(scale, scale * 0.65, scale);
+      dummy.updateMatrix();
+      stones.setMatrixAt(i, dummy.matrix);
+    }
+    stones.instanceMatrix.needsUpdate = true;
+    group.add(stones);
+    const pipeLength = UNDERDRAIN.pipeEndX - UNDERDRAIN.pipeStartX;
+    const pipeCenterX = (UNDERDRAIN.pipeStartX + UNDERDRAIN.pipeEndX) / 2;
+    const pipeGeom = new CylinderGeometry(
+      UNDERDRAIN.pipeRadius,
+      UNDERDRAIN.pipeRadius,
+      pipeLength,
+      32,
+      1,
+      true
+    );
     pipeGeom.rotateZ(Math.PI / 2);
     const pipeMat = new MeshStandardMaterial({
-      color: "#F8FAFC",
-      roughness: 0.35,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 1
+      color: "#F4F7FA",
+      roughness: 0.32,
+      metalness: 0.05,
+      alphaMap: slotAlpha,
+      alphaTest: 0.45,
+      side: DoubleSide
     });
     const pipeMesh = new Mesh(pipeGeom, pipeMat);
-    pipeMesh.position.set(0.4, 0, 0);
+    pipeMesh.position.set(pipeCenterX, localPipeY, 0);
     pipeMesh.castShadow = true;
     group.add(pipeMesh);
-    const slotMat = new MeshBasicMaterial({ color: "#1E293B" });
-    const numSlots = 14;
-    for (let i = 0; i < numSlots; i++) {
-      const slotGeom = new BoxGeometry(0.04, pipeRadius * 2.1, 0.08);
-      const slotMesh = new Mesh(slotGeom, slotMat);
-      slotMesh.position.set(-W / 2 + 0.4 + i * (W / numSlots), 0, 0);
-      group.add(slotMesh);
-    }
-    const capGeom = new CylinderGeometry(pipeRadius * 1.06, pipeRadius * 1.06, 0.08, 20);
+    const sleeveGeom = new CylinderGeometry(
+      UNDERDRAIN.pipeRadius * 0.82,
+      UNDERDRAIN.pipeRadius * 0.82,
+      pipeLength - 0.04,
+      24,
+      1,
+      true
+    );
+    sleeveGeom.rotateZ(Math.PI / 2);
+    const sleeveMat = new MeshStandardMaterial({
+      color: "#09121C",
+      roughness: 0.95,
+      metalness: 0,
+      side: BackSide
+    });
+    const sleeveMesh = new Mesh(sleeveGeom, sleeveMat);
+    sleeveMesh.position.copy(pipeMesh.position);
+    group.add(sleeveMesh);
+    const capGeom = new CylinderGeometry(
+      UNDERDRAIN.pipeRadius * 1.08,
+      UNDERDRAIN.pipeRadius * 1.08,
+      0.07,
+      24
+    );
     capGeom.rotateZ(Math.PI / 2);
-    const capMesh = new Mesh(capGeom, pipeMat);
-    capMesh.position.set(W / 2 + 0.4, 0, 0);
+    const capMat = new MeshStandardMaterial({
+      color: "#E5EAF0",
+      roughness: 0.3,
+      metalness: 0.08
+    });
+    const capMesh = new Mesh(capGeom, capMat);
+    capMesh.position.set(UNDERDRAIN.pipeEndX + 0.035, localPipeY, 0);
     group.add(capMesh);
-    const elbowGeom = new TorusGeometry(0.24, pipeRadius, 16, 24, Math.PI / 2);
-    elbowGeom.rotateZ(Math.PI);
+    const elbowGeom = new TorusGeometry(
+      UNDERDRAIN.elbowRadius,
+      UNDERDRAIN.pipeRadius,
+      16,
+      28,
+      Math.PI / 2
+    );
+    elbowGeom.rotateZ(-Math.PI / 2);
     const elbowMesh = new Mesh(elbowGeom, pipeMat);
-    elbowMesh.position.set(-W / 2 + 0.35, -0.24, 0);
+    elbowMesh.position.set(
+      UNDERDRAIN.elbowCenterX,
+      localPipeY,
+      0
+    );
     group.add(elbowMesh);
-    const downspoutGeom = new CylinderGeometry(pipeRadius, pipeRadius, 0.45, 20);
+    const downspoutStartY = localPipeY - UNDERDRAIN.elbowRadius;
+    const downspoutEndY = UNDERDRAIN.downspoutEndY - layerCenterY;
+    const downspoutLength = Math.max(0.08, downspoutStartY - downspoutEndY);
+    const downspoutGeom = new CylinderGeometry(
+      UNDERDRAIN.pipeRadius,
+      UNDERDRAIN.pipeRadius,
+      downspoutLength,
+      24,
+      1,
+      true
+    );
     const downspoutMesh = new Mesh(downspoutGeom, pipeMat);
-    downspoutMesh.position.set(-W / 2 + 0.35 - 0.24, -0.48, 0);
+    downspoutMesh.position.set(
+      UNDERDRAIN.elbowCenterX,
+      downspoutEndY + downspoutLength / 2,
+      0
+    );
     group.add(downspoutMesh);
+    const collarY = -2.15 - layerCenterY;
+    const collarGeom = new TorusGeometry(UNDERDRAIN.pipeRadius + 0.045, 0.03, 10, 24);
+    collarGeom.rotateX(Math.PI / 2);
+    const collarMat = new MeshStandardMaterial({
+      color: "#0F172A",
+      roughness: 0.8,
+      metalness: 0.15
+    });
+    const collarMesh = new Mesh(collarGeom, collarMat);
+    collarMesh.position.set(UNDERDRAIN.elbowCenterX, collarY, 0);
+    group.add(collarMesh);
+    const portX = UNDERDRAIN.samplingPortX;
+    const portTopY = UNDERDRAIN.samplingPortTopY - layerCenterY;
+    const riserHeight = portTopY - localPipeY;
+    const portMat = new MeshStandardMaterial({
+      color: "#CBD5E1",
+      roughness: 0.38,
+      metalness: 0.35
+    });
+    const riserGeom = new CylinderGeometry(0.055, 0.055, riserHeight, 16);
+    const riserMesh = new Mesh(riserGeom, portMat);
+    riserMesh.position.set(portX, localPipeY + riserHeight / 2, 0);
+    group.add(riserMesh);
+    const portStubGeom = new CylinderGeometry(0.055, 0.055, portX - UNDERDRAIN.pipeEndX, 16);
+    portStubGeom.rotateZ(Math.PI / 2);
+    const portStubMesh = new Mesh(portStubGeom, portMat);
+    portStubMesh.position.set((portX + UNDERDRAIN.pipeEndX) / 2, localPipeY, 0);
+    group.add(portStubMesh);
+    const valveBodyGeom = new SphereGeometry(0.085, 14, 12);
+    const valveBodyMesh = new Mesh(valveBodyGeom, portMat);
+    valveBodyMesh.position.set(portX, portTopY - 0.06, 0);
+    group.add(valveBodyMesh);
+    const valveHandleGeom = new TorusGeometry(0.09, 0.016, 8, 18);
+    const valveHandleMesh = new Mesh(valveHandleGeom, new MeshStandardMaterial({
+      color: "#0EA5A9",
+      roughness: 0.42,
+      metalness: 0.25
+    }));
+    valveHandleMesh.position.set(portX, portTopY + 0.015, 0);
+    valveHandleMesh.rotation.x = Math.PI / 2;
+    group.add(valveHandleMesh);
     const localPins = [
-      { id: 1, name: "Perforated / Slotted PVC Collector Pipe", position: new Vector3(0, 0, 0) },
-      { id: 2, name: "10\u201320 mm Coarse Gravel Envelope", position: new Vector3(-1.6, H / 2, 0.8) },
-      { id: 3, name: "Stage-Wise Sampling Port (Underdrain)", position: new Vector3(W / 2 + 0.4, 0, 0) }
-    ];
-    function setHighlight(active) {
-      if (active) {
-        pipeMat.emissive = new Color("#28A7AC");
-        pipeMat.emissiveIntensity = 0.45;
-        gravelMat.emissive = new Color("#0D7377");
-        gravelMat.emissiveIntensity = 0.2;
-        pipeMat.opacity = 1;
-        gravelMat.opacity = 1;
-      } else {
-        pipeMat.emissive = new Color(0);
-        pipeMat.emissiveIntensity = 0;
-        gravelMat.emissive = new Color(0);
-        gravelMat.emissiveIntensity = 0;
-        pipeMat.opacity = 0.22;
-        gravelMat.opacity = 0.22;
+      {
+        id: 1,
+        feature: "collector",
+        name: "Perforated / Slotted PVC Collector Pipe",
+        position: new Vector3(pipeCenterX - 0.4, localPipeY + UNDERDRAIN.pipeRadius * 0.9, 0.06)
+      },
+      {
+        id: 2,
+        feature: "gravel",
+        name: "10\u201320 mm Coarse Gravel Envelope",
+        position: new Vector3(-1.6, H / 2 - 0.02, 0.9)
+      },
+      {
+        id: 3,
+        feature: "sampling-port",
+        name: "Stage-Wise Sampling Port & Valve",
+        position: new Vector3(portX, portTopY + 0.06, 0)
       }
+    ];
+    const materials = [gravelMat, pipeMat, capMat, portMat, stoneMat];
+    function setHighlight(active) {
+      pipeMat.emissive = new Color(active ? "#28A7AC" : "#000000");
+      pipeMat.emissiveIntensity = active ? 0.42 : 0;
+      gravelMat.emissive = new Color(active ? "#0D7377" : "#000000");
+      gravelMat.emissiveIntensity = active ? 0.18 : 0;
+    }
+    function setFeatureHighlight(featureId, active) {
+      const target = {
+        collector: pipeMat,
+        gravel: gravelMat,
+        "sampling-port": portMat
+      }[featureId];
+      if (!target) return;
+      target.emissive = new Color(active ? "#2DD4BF" : "#000000");
+      target.emissiveIntensity = active ? 0.55 : 0;
+    }
+    function setOpacity(value) {
+      materials.forEach((material) => setMaterialOpacity(material, value));
+    }
+    function setFlowClipping(planes) {
+      materials.forEach((material) => {
+        material.clippingPlanes = planes;
+        material.needsUpdate = true;
+      });
+      sleeveMat.clippingPlanes = planes;
+      sleeveMat.needsUpdate = true;
     }
     return {
       group,
       mesh: gravelMesh,
       pipeMesh,
       localPins,
+      occluders: [gravelMesh, pipeMesh, riserMesh, valveBodyMesh],
       setHighlight,
-      setOpacity: (val) => {
-        gravelMat.opacity = val;
-        pipeMat.opacity = val;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
       layerHeight: H
     };
   }
 
   // assets/3d/layers/layer7-separator.js
-  function createLayer7(dimensions = { width: 4.8, depth: 2.2, height: 1.1 }) {
-    const { width: W, depth: D, height: H } = dimensions;
+  var localY = (worldY) => worldY - SEPARATOR_CENTER_Y;
+  function applyOpacity(material, value, baseOpacity = 1) {
+    if (!material) return;
+    material.opacity = value * baseOpacity;
+    material.transparent = material.opacity < 0.999;
+    material.depthWrite = material.opacity > 0.98;
+  }
+  function createLayer7(dimensions = {
+    width: SEPARATOR.width,
+    depth: SEPARATOR.depth,
+    height: SEPARATOR_HEIGHT
+  }) {
+    const W = dimensions.width;
+    const D = dimensions.depth;
+    const H = dimensions.height;
     const group = new Group();
-    group.name = "Layer7_BaffledSeparatorAndIoT";
+    group.name = "Layer7_BaffledSeparatorAndReuseTank";
+    const wall = SEPARATOR.wallThickness;
+    const halfH = H / 2;
+    const waterLevel = localY(SEPARATOR.waterLevelY);
+    const reuseLevel = localY(SEPARATOR.reuseWaterLevelY);
+    const waterBottom = localY(SEPARATOR.waterBottomY);
+    const crest = localY(SEPARATOR.weir.crestY);
+    const bottomY = -halfH;
     const acrylicMat = new MeshStandardMaterial({
       color: "#DCE8F5",
       transparent: true,
-      opacity: 0.35,
-      roughness: 0.15,
+      opacity: 0.3,
+      roughness: 0.12,
       metalness: 0.05,
-      depthWrite: false
+      depthWrite: false,
+      side: DoubleSide
     });
-    const chAWidth = W * 0.46;
-    const chAGeom = new BoxGeometry(chAWidth, H, D);
-    const chAMesh = new Mesh(chAGeom, acrylicMat);
-    chAMesh.position.set(-W / 4, 0, 0);
-    group.add(chAMesh);
-    const edgeMat = new LineBasicMaterial({ color: "#38BDF8", transparent: true, opacity: 0.4 });
-    const chAEdges = new LineSegments(new EdgesGeometry(chAGeom), edgeMat);
-    chAEdges.position.copy(chAMesh.position);
-    group.add(chAEdges);
+    const acrylicPanels = [];
+    function addPanel(geometry, position) {
+      const mesh = new Mesh(geometry, acrylicMat);
+      mesh.position.copy(position);
+      group.add(mesh);
+      acrylicPanels.push(mesh);
+      return mesh;
+    }
+    addPanel(
+      new BoxGeometry(W, wall, D),
+      new Vector3(0, bottomY + wall / 2, 0)
+    );
+    addPanel(
+      new BoxGeometry(wall, H, D),
+      new Vector3(-W / 2 + wall / 2, 0, 0)
+    );
+    addPanel(
+      new BoxGeometry(wall, H, D),
+      new Vector3(W / 2 - wall / 2, 0, 0)
+    );
+    addPanel(
+      new BoxGeometry(W, H, wall),
+      new Vector3(0, 0, D / 2 - wall / 2)
+    );
+    addPanel(
+      new BoxGeometry(W, H, wall),
+      new Vector3(0, 0, -D / 2 + wall / 2)
+    );
+    const frameEdges = new LineSegments(
+      new EdgesGeometry(new BoxGeometry(W, H, D)),
+      new LineBasicMaterial({
+        color: "#38BDF8",
+        transparent: true,
+        opacity: 0.32
+      })
+    );
+    group.add(frameEdges);
+    const weirHeight = crest - bottomY;
+    const weirGeom = new BoxGeometry(wall, weirHeight, D - 0.12);
+    const weirMat = new MeshStandardMaterial({
+      color: "#0369A1",
+      roughness: 0.35,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.88
+    });
+    const weirMesh = new Mesh(weirGeom, weirMat);
+    weirMesh.position.set(SEPARATOR.weir.x, bottomY + weirHeight / 2, 0);
+    group.add(weirMesh);
     const baffleMat = new MeshStandardMaterial({
       color: "#0284C7",
       transparent: true,
-      opacity: 0.75,
-      roughness: 0.2
+      opacity: 0.82,
+      roughness: 0.22,
+      metalness: 0.08
     });
-    const baffleSpacing = chAWidth / 4;
-    for (let i = 0; i < 3; i++) {
-      const isUnderflow = i % 2 === 0;
-      const bHeight = H * 0.75;
-      const bGeom = new BoxGeometry(0.04, bHeight, D - 0.1);
-      const bMesh = new Mesh(bGeom, baffleMat);
-      const bY = isUnderflow ? (H - bHeight) / 2 : -(H - bHeight) / 2;
-      bMesh.position.set(-W / 2 + (i + 1) * baffleSpacing, bY, 0);
-      group.add(bMesh);
+    const baffleMeshes = [];
+    for (const baffle of SEPARATOR.baffles) {
+      const bottom = localY(baffle.bottomY);
+      const top = localY(baffle.topY);
+      const height = top - bottom;
+      const mesh = new Mesh(
+        new BoxGeometry(0.045, height, D - 0.14),
+        baffleMat
+      );
+      mesh.position.set(baffle.x, bottom + height / 2, 0);
+      mesh.userData.baffleType = baffle.type;
+      group.add(mesh);
+      baffleMeshes.push(mesh);
     }
-    const oilGeom = new BoxGeometry(baffleSpacing - 0.05, 0.06, D - 0.1);
-    const oilMat = new MeshStandardMaterial({
-      color: "#EAB308",
-      roughness: 0.15,
-      metalness: 0.3,
+    const chamberA = SEPARATOR.chamberA;
+    const chamberB = SEPARATOR.chamberB;
+    const waterDepthA = waterLevel - waterBottom;
+    const waterDepthB = reuseLevel - waterBottom;
+    const waterMatA = new MeshStandardMaterial({
+      color: "#0F766E",
       transparent: true,
-      opacity: 0.85
+      opacity: 0.46,
+      roughness: 0.08,
+      metalness: 0.1,
+      depthWrite: false
     });
-    const oilMesh = new Mesh(oilGeom, oilMat);
-    oilMesh.position.set(-W / 2 + baffleSpacing / 2, H / 2 - 0.06, 0);
-    group.add(oilMesh);
-    const chBWidth = W * 0.48;
-    const chBGeom = new BoxGeometry(chBWidth, H * 1.05, D);
-    const chBMesh = new Mesh(chBGeom, acrylicMat);
-    chBMesh.position.set(W / 4 + 0.1, 0.02, 0);
-    group.add(chBMesh);
-    const chBEdges = new LineSegments(new EdgesGeometry(chBGeom), edgeMat);
-    chBEdges.position.copy(chBMesh.position);
-    group.add(chBEdges);
-    const nozzleGeom = new CylinderGeometry(0.08, 0.08, 0.3, 16);
-    nozzleGeom.rotateZ(Math.PI / 2);
-    const nozzleMat = new MeshStandardMaterial({ color: "#94A3B8", metalness: 0.6, roughness: 0.3 });
-    const nozzleMesh = new Mesh(nozzleGeom, nozzleMat);
-    nozzleMesh.position.set(W / 2 + 0.25, -H * 0.38, 0);
-    group.add(nozzleMesh);
-    const waterGeom = new BoxGeometry(chBWidth - 0.08, H * 0.82, D - 0.08);
-    const waterMat = new MeshStandardMaterial({
+    const waterAMesh = new Mesh(
+      new BoxGeometry(chamberA.maxX - chamberA.minX, waterDepthA, D - 0.16),
+      waterMatA
+    );
+    waterAMesh.position.set(
+      (chamberA.minX + chamberA.maxX) / 2,
+      waterBottom + waterDepthA / 2,
+      0
+    );
+    group.add(waterAMesh);
+    const waterMatB = new MeshStandardMaterial({
       color: "#28A7AC",
       transparent: true,
-      opacity: 0.65,
-      roughness: 0.1,
-      metalness: 0.1
+      opacity: 0.55,
+      roughness: 0.06,
+      metalness: 0.08,
+      depthWrite: false
     });
-    const waterMesh = new Mesh(waterGeom, waterMat);
-    waterMesh.position.set(W / 4 + 0.1, -H * 0.08, 0);
-    group.add(waterMesh);
-    const espGeom = new BoxGeometry(0.5, 0.22, 0.4);
-    const espMat = new MeshStandardMaterial({
+    const waterBMesh = new Mesh(
+      new BoxGeometry(chamberB.maxX - chamberB.minX, waterDepthB, D - 0.16),
+      waterMatB
+    );
+    waterBMesh.position.set(
+      (chamberB.minX + chamberB.maxX) / 2,
+      waterBottom + waterDepthB / 2,
+      0
+    );
+    group.add(waterBMesh);
+    function createSurface(width, level, opacity) {
+      const geometry = new PlaneGeometry(width, D - 0.18, 16, 10);
+      geometry.rotateX(-Math.PI / 2);
+      const material = new MeshStandardMaterial({
+        color: "#38BDF8",
+        transparent: true,
+        opacity,
+        roughness: 0.05,
+        metalness: 0.15,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const mesh = new Mesh(geometry, material);
+      mesh.position.y = level;
+      const base = geometry.attributes.position.array.slice();
+      group.add(mesh);
+      return { mesh, base, level };
+    }
+    const surfaceA = createSurface(chamberA.maxX - chamberA.minX, waterLevel, 0.42);
+    surfaceA.mesh.position.x = (chamberA.minX + chamberA.maxX) / 2;
+    const surfaceB = createSurface(chamberB.maxX - chamberB.minX, reuseLevel, 0.48);
+    surfaceB.mesh.position.x = (chamberB.minX + chamberB.maxX) / 2;
+    const oilWidth = Math.abs(SEPARATOR.baffles[0].x - chamberA.minX) - 0.04;
+    const oilMat = new MeshStandardMaterial({
+      color: "#EAB308",
+      roughness: 0.12,
+      metalness: 0.32,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false
+    });
+    const oilMesh = new Mesh(
+      new BoxGeometry(oilWidth, 0.028, D - 0.18),
+      oilMat
+    );
+    oilMesh.position.set(
+      (chamberA.minX + SEPARATOR.baffles[0].x) / 2,
+      waterLevel + 0.018,
+      0
+    );
+    group.add(oilMesh);
+    const nozzleMat = new MeshStandardMaterial({
+      color: "#94A3B8",
+      metalness: 0.6,
+      roughness: 0.3
+    });
+    const nozzleGeom = new CylinderGeometry(0.075, 0.075, 0.3, 16);
+    nozzleGeom.rotateZ(Math.PI / 2);
+    const nozzleMesh = new Mesh(nozzleGeom, nozzleMat);
+    nozzleMesh.position.set(chamberB.outletX + 0.02, localY(-3.08), 0);
+    group.add(nozzleMesh);
+    const nozzleFlange = new Mesh(
+      new TorusGeometry(0.1, 0.022, 8, 20),
+      nozzleMat
+    );
+    nozzleFlange.rotation.y = Math.PI / 2;
+    nozzleFlange.position.set(chamberB.maxX + 0.02, localY(-3.08), 0);
+    group.add(nozzleFlange);
+    const telemetry = SEPARATOR.telemetry;
+    const telemetryBodyMat = new MeshStandardMaterial({
       color: "#0F172A",
       roughness: 0.4,
-      metalness: 0.6
+      metalness: 0.55
     });
-    const espMesh = new Mesh(espGeom, espMat);
-    espMesh.position.set(W / 4 + 0.3, H / 2 + 0.15, -0.3);
-    group.add(espMesh);
-    const ledGeom = new SphereGeometry(0.04, 12, 12);
-    const ledMat = new MeshBasicMaterial({ color: "#10B981" });
-    const ledMesh = new Mesh(ledGeom, ledMat);
-    ledMesh.position.set(W / 4 + 0.45, H / 2 + 0.27, -0.3);
+    const enclosurePosition = new Vector3(
+      telemetry.enclosure.x,
+      localY(telemetry.enclosure.y),
+      telemetry.enclosure.z
+    );
+    const enclosureMesh = new Mesh(
+      new BoxGeometry(0.5, 0.22, 0.4),
+      telemetryBodyMat
+    );
+    enclosureMesh.position.copy(enclosurePosition);
+    group.add(enclosureMesh);
+    const bracketMesh = new Mesh(
+      new BoxGeometry(0.06, 0.24, 0.1),
+      telemetryBodyMat
+    );
+    bracketMesh.position.set(
+      enclosurePosition.x - 0.2,
+      enclosurePosition.y - 0.16,
+      enclosurePosition.z
+    );
+    group.add(bracketMesh);
+    const antennaMesh = new Mesh(
+      new CylinderGeometry(0.018, 0.018, 0.22, 10),
+      telemetryBodyMat
+    );
+    antennaMesh.position.set(
+      enclosurePosition.x + 0.18,
+      enclosurePosition.y + 0.21,
+      enclosurePosition.z
+    );
+    group.add(antennaMesh);
+    const ledMat = new MeshStandardMaterial({
+      color: "#10B981",
+      emissive: "#10B981",
+      emissiveIntensity: 0.8,
+      roughness: 0.3
+    });
+    const ledMesh = new Mesh(new SphereGeometry(0.035, 12, 12), ledMat);
+    ledMesh.position.set(
+      enclosurePosition.x - 0.14,
+      enclosurePosition.y + 0.13,
+      enclosurePosition.z + 0.19
+    );
     group.add(ledMesh);
-    const probeMat = new MeshStandardMaterial({ color: "#94A3B8", metalness: 0.8, roughness: 0.2 });
-    for (let s of [-0.08, 0.08]) {
-      const probeGeom = new CylinderGeometry(0.04, 0.04, 0.12, 16);
-      const probeMesh = new Mesh(probeGeom, probeMat);
-      probeMesh.position.set(W / 4 + 0.15 + s, H / 2 + 0.08, 0.3);
-      group.add(probeMesh);
+    const probeMat = new MeshStandardMaterial({
+      color: "#94A3B8",
+      metalness: 0.75,
+      roughness: 0.22
+    });
+    const levelProbeWorldX = telemetry.levelProbe.x;
+    const levelProbeWorldZ = telemetry.levelProbe.z;
+    const levelTopLocal = localY(telemetry.levelProbe.y) + 0.02;
+    const levelBottomLocal = reuseLevel + 0.08;
+    const levelLength = levelTopLocal - levelBottomLocal;
+    const levelProbeMesh = new Mesh(
+      new CylinderGeometry(0.035, 0.035, levelLength, 14),
+      probeMat
+    );
+    levelProbeMesh.position.set(
+      levelProbeWorldX,
+      levelBottomLocal + levelLength / 2,
+      levelProbeWorldZ
+    );
+    group.add(levelProbeMesh);
+    const levelHorn = new Mesh(
+      new CylinderGeometry(0.065, 0.035, 0.07, 16, 1, true),
+      probeMat
+    );
+    levelHorn.position.set(levelProbeWorldX, levelBottomLocal + 0.035, levelProbeWorldZ);
+    group.add(levelHorn);
+    const turbidityPosition = new Vector3(
+      telemetry.turbidityProbe.x,
+      localY(telemetry.turbidityProbe.y),
+      telemetry.turbidityProbe.z
+    );
+    const turbidityProbeMesh = new Mesh(
+      new CylinderGeometry(0.032, 0.032, 0.68, 14),
+      new MeshStandardMaterial({
+        color: "#38BDF8",
+        emissive: "#0EA5E9",
+        emissiveIntensity: 0.18,
+        metalness: 0.45,
+        roughness: 0.2
+      })
+    );
+    turbidityProbeMesh.position.copy(turbidityPosition);
+    group.add(turbidityProbeMesh);
+    const cableMat = new MeshStandardMaterial({
+      color: "#111827",
+      roughness: 0.9
+    });
+    function addCable(points) {
+      const curve = new CatmullRomCurve3(points);
+      const geometry = new TubeGeometry(curve, 24, 0.012, 6, false);
+      group.add(new Mesh(geometry, cableMat));
     }
-    const turbGeom = new CylinderGeometry(0.035, 0.035, 0.6, 16);
-    const turbMat = new MeshStandardMaterial({ color: "#38BDF8", metalness: 0.5, roughness: 0.2 });
-    const turbMesh = new Mesh(turbGeom, turbMat);
-    turbMesh.position.set(W / 4 - 0.4, H / 2 - 0.2, 0);
-    group.add(turbMesh);
+    addCable([
+      enclosurePosition.clone().add(new Vector3(-0.12, -0.06, 0.05)),
+      new Vector3(levelProbeWorldX + 0.12, localY(-2.34), levelProbeWorldZ),
+      new Vector3(levelProbeWorldX, localY(-2.42), levelProbeWorldZ)
+    ]);
+    addCable([
+      enclosurePosition.clone().add(new Vector3(-0.16, -0.04, 0.12)),
+      new Vector3(0.4, localY(-2.3), -0.4),
+      new Vector3(turbidityPosition.x, localY(-2.36), turbidityPosition.z)
+    ]);
     const localPins = [
-      { id: 1, name: "Baffled Stokes' Law Separator (API 421)", position: new Vector3(-0.8, H / 2, 0) },
-      { id: 2, name: "Non-Potable Reuse Tank (SDG 6.3 & 6.4)", position: new Vector3(1.4, 0, 0.4) },
-      { id: 3, name: "ESP32 Smart Telemetry & Clogging Node", position: new Vector3(1.4, H / 2 + 0.4, -0.3) }
+      {
+        id: 1,
+        feature: "baffles",
+        name: "Baffled Stokes' Law Separator (API 421)",
+        position: new Vector3(
+          SEPARATOR.baffles[1].x,
+          localY(SEPARATOR.baffles[1].topY),
+          D / 2 - wall - 0.02
+        )
+      },
+      {
+        id: 2,
+        feature: "reuse-tank",
+        name: "Clarified Non-Potable Reuse Tank",
+        position: new Vector3(1.45, reuseLevel + 0.02, 0.45)
+      },
+      {
+        id: 3,
+        feature: "telemetry",
+        name: "ESP32 Telemetry Node & Turbidity Probe",
+        position: new Vector3(
+          turbidityPosition.x,
+          turbidityPosition.y - 0.3,
+          turbidityPosition.z
+        )
+      }
+    ];
+    const allMaterials = [
+      acrylicMat,
+      weirMat,
+      baffleMat,
+      waterMatA,
+      waterMatB,
+      oilMat,
+      nozzleMat,
+      telemetryBodyMat,
+      ledMat,
+      probeMat
     ];
     function setHighlight(active) {
-      if (active) {
-        waterMat.color.set("#38BDF8");
-        ledMat.color.set("#00FFCC");
-        acrylicMat.opacity = 0.55;
-      } else {
-        waterMat.color.set("#28A7AC");
-        ledMat.color.set("#10B981");
-        acrylicMat.opacity = 0.22;
+      waterMatB.color.set(active ? "#38BDF8" : "#28A7AC");
+      baffleMat.emissive = new Color(active ? "#0D7377" : "#000000");
+      baffleMat.emissiveIntensity = active ? 0.28 : 0;
+      acrylicMat.opacity = active ? 0.42 : 0.3;
+    }
+    function setFeatureHighlight(featureId, active) {
+      if (featureId === "baffles") {
+        baffleMat.emissive = new Color(active ? "#2DD4BF" : "#000000");
+        baffleMat.emissiveIntensity = active ? 0.6 : 0;
+      } else if (featureId === "reuse-tank") {
+        waterMatB.emissive = new Color(active ? "#0EA5E9" : "#000000");
+        waterMatB.emissiveIntensity = active ? 0.35 : 0;
+      } else if (featureId === "telemetry") {
+        telemetryBodyMat.emissive = new Color(active ? "#2DD4BF" : "#000000");
+        telemetryBodyMat.emissiveIntensity = active ? 0.45 : 0;
       }
+    }
+    function setOpacity(value) {
+      applyOpacity(acrylicMat, value, 0.3);
+      applyOpacity(weirMat, value, 0.88);
+      applyOpacity(baffleMat, value, 0.82);
+      applyOpacity(waterMatA, value, 0.46);
+      applyOpacity(waterMatB, value, 0.55);
+      applyOpacity(oilMat, value, 0.9);
+      applyOpacity(nozzleMat, value, 1);
+      applyOpacity(telemetryBodyMat, value, 1);
+      applyOpacity(probeMat, value, 1);
+      surfaceA.mesh.material.opacity = value * 0.42;
+      surfaceB.mesh.material.opacity = value * 0.48;
+      ledMat.opacity = value;
+      frameEdges.material.opacity = value * 0.32;
+    }
+    function setFlowClipping(planes) {
+      [
+        acrylicMat,
+        weirMat,
+        baffleMat,
+        nozzleMat,
+        telemetryBodyMat,
+        probeMat,
+        cableMat
+      ].forEach((material) => {
+        material.clippingPlanes = planes;
+        material.needsUpdate = true;
+      });
+    }
+    function update(elapsed) {
+      const animate = (surface, phase) => {
+        const position = surface.mesh.geometry.attributes.position;
+        const base = surface.base;
+        for (let i = 0; i < position.count; i += 1) {
+          const x = base[i * 3];
+          const z = base[i * 3 + 2];
+          position.setY(
+            i,
+            Math.sin(x * 3.1 + elapsed * 1.4 + phase) * 6e-3 + Math.cos(z * 4.3 + elapsed * 1.1 + phase) * 4e-3
+          );
+        }
+        position.needsUpdate = true;
+        surface.mesh.geometry.computeVertexNormals();
+      };
+      animate(surfaceA, 0);
+      animate(surfaceB, 1.8);
+      ledMat.emissiveIntensity = 0.55 + Math.sin(elapsed * 2) * 0.25;
     }
     return {
       group,
-      mesh: chAMesh,
-      waterMesh,
+      mesh: waterAMesh,
+      waterMesh: waterBMesh,
+      oilMesh,
       localPins,
+      occluders: [
+        ...baffleMeshes,
+        weirMesh,
+        enclosureMesh,
+        levelProbeMesh,
+        turbidityProbeMesh,
+        nozzleMesh
+      ],
       setHighlight,
-      setOpacity: (val) => {
-        acrylicMat.opacity = val * 0.38;
-        waterMat.opacity = val * 0.62;
-        oilMat.opacity = val * 0.8;
-      },
+      setFeatureHighlight,
+      setOpacity,
+      setFlowClipping,
+      update,
       layerHeight: H
     };
   }
@@ -21496,160 +23296,519 @@
     };
   }
 
+  // assets/3d/water-route.js
+  var RAW = new Color("#78350F");
+  var AMBER = new Color("#D97706");
+  var PALE = new Color("#65A30D");
+  var POLISHED = new Color("#0D9488");
+  var CLARIFIED = new Color("#28A7AC");
+  var OIL = new Color("#EAB308");
+  var layerTop = (index) => ASSEMBLED_Y[index] + LAYER_HEIGHTS[index] / 2;
+  var layerBottom = (index) => ASSEMBLED_Y[index] - LAYER_HEIGHTS[index] / 2;
+  function node(x, y, z, speed, color, lateral, stage) {
+    return { x, y, z, speed, color, lateral, stage };
+  }
+  function pushElbow(points, speed, color) {
+    const cx = UNDERDRAIN.elbowCenterX;
+    const cy = UNDERDRAIN.pipeY;
+    const radius = UNDERDRAIN.elbowRadius;
+    const steps = 5;
+    for (let i = 0; i <= steps; i += 1) {
+      const angle = -(i / steps) * (Math.PI / 2);
+      points.push(node(
+        cx + Math.cos(angle) * radius,
+        cy + Math.sin(angle) * radius,
+        0,
+        speed,
+        color,
+        0,
+        "elbow"
+      ));
+    }
+  }
+  function buildRoute() {
+    const nodes = [];
+    nodes.push(node(0, layerTop(0) - 0.02, 0, 0.85, RAW, 1, "surface"));
+    nodes.push(node(0, layerBottom(0), 0, 1.05, RAW.clone().lerp(AMBER, 0.3), 0.88, "slab"));
+    nodes.push(node(0, layerBottom(1), 0, 0.82, AMBER, 0.7, "choker"));
+    nodes.push(node(0, layerBottom(2), 0, 0.48, AMBER.clone().lerp(PALE, 0.35), 0.48, "sand"));
+    nodes.push(node(0, layerBottom(3), 0, 0.62, PALE, 0.28, "charcoal"));
+    nodes.push(node(0, layerBottom(4), 0, 0.74, POLISHED, 0.12, "pumice"));
+    nodes.push(node(0, UNDERDRAIN.pipeY + UNDERDRAIN.pipeRadius, 0, 1.05, CLARIFIED, 0.02, "gravel"));
+    nodes.push(node(0, UNDERDRAIN.pipeY, 0, 1.85, CLARIFIED, 0, "collector"));
+    nodes.push(node(UNDERDRAIN.elbowCenterX + UNDERDRAIN.elbowRadius, UNDERDRAIN.pipeY, 0, 1.7, CLARIFIED, 0, "collector"));
+    pushElbow(nodes, 1.35, CLARIFIED);
+    nodes.push(node(
+      UNDERDRAIN.elbowCenterX,
+      UNDERDRAIN.downspoutEndY,
+      0,
+      1.25,
+      CLARIFIED,
+      0,
+      "elbow"
+    ));
+    nodes.push(node(
+      UNDERDRAIN.elbowCenterX,
+      SEPARATOR.waterLevelY - 0.06,
+      0,
+      0.52,
+      CLARIFIED,
+      0,
+      "chamber-a"
+    ));
+    nodes.push(node(
+      SEPARATOR.baffles[0].x,
+      SEPARATOR.baffles[0].bottomY + 0.09,
+      0,
+      0.35,
+      CLARIFIED,
+      0,
+      "baffle-1"
+    ));
+    nodes.push(node(
+      SEPARATOR.baffles[0].x + 0.18,
+      SEPARATOR.waterLevelY - 0.24,
+      0,
+      0.36,
+      CLARIFIED,
+      0,
+      "chamber-a"
+    ));
+    nodes.push(node(
+      SEPARATOR.baffles[1].x,
+      SEPARATOR.baffles[1].topY + 0.06,
+      0,
+      0.32,
+      CLARIFIED,
+      0,
+      "baffle-2"
+    ));
+    nodes.push(node(
+      SEPARATOR.baffles[1].x + 0.18,
+      SEPARATOR.waterLevelY - 0.2,
+      0,
+      0.34,
+      CLARIFIED,
+      0,
+      "chamber-a"
+    ));
+    nodes.push(node(
+      SEPARATOR.baffles[2].x,
+      SEPARATOR.baffles[2].bottomY + 0.09,
+      0,
+      0.34,
+      CLARIFIED,
+      0,
+      "baffle-3"
+    ));
+    nodes.push(node(
+      SEPARATOR.weir.x,
+      SEPARATOR.weir.crestY + 0.015,
+      0,
+      0.42,
+      CLARIFIED,
+      0,
+      "weir"
+    ));
+    nodes.push(node(
+      SEPARATOR.chamberB.minX + 0.12,
+      SEPARATOR.reuseWaterLevelY + 0.02,
+      0,
+      0.4,
+      CLARIFIED,
+      0,
+      "reuse-tank"
+    ));
+    nodes.push(node(
+      1.35,
+      SEPARATOR.reuseWaterLevelY - 0.16,
+      0,
+      0.26,
+      CLARIFIED,
+      0,
+      "reuse-tank"
+    ));
+    return nodes;
+  }
+  function createWaterRoute() {
+    const nodes = buildRoute();
+    const segments = [];
+    let totalLength = 0;
+    let totalDuration = 0;
+    for (let i = 0; i < nodes.length - 1; i += 1) {
+      const from = nodes[i];
+      const to = nodes[i + 1];
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dz = to.z - from.z;
+      const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (length < 1e-6) continue;
+      const averageSpeed = Math.max(0.05, (from.speed + to.speed) / 2);
+      const duration2 = length / averageSpeed;
+      segments.push({
+        from,
+        to,
+        length,
+        duration: duration2,
+        startLength: totalLength,
+        startTime: totalDuration
+      });
+      totalLength += length;
+      totalDuration += duration2;
+    }
+    const total = totalLength;
+    const duration = totalDuration;
+    function sample(distance, targetPosition, targetColor) {
+      const clamped = Math.max(0, Math.min(total, distance));
+      let segment = segments[segments.length - 1];
+      for (let i = 0; i < segments.length; i += 1) {
+        const current = segments[i];
+        if (clamped <= current.startLength + current.length) {
+          segment = current;
+          break;
+        }
+      }
+      const local = clamped - segment.startLength;
+      const fraction = segment.length > 0 ? local / segment.length : 0;
+      const from = segment.from;
+      const to = segment.to;
+      targetPosition.set(
+        MathUtils.lerp(from.x, to.x, fraction),
+        MathUtils.lerp(from.y, to.y, fraction),
+        MathUtils.lerp(from.z, to.z, fraction)
+      );
+      if (targetColor) {
+        targetColor.copy(from.color).lerp(to.color, fraction);
+      }
+      return {
+        stage: fraction > 0.5 ? to.stage : from.stage,
+        lateral: MathUtils.lerp(from.lateral, to.lateral, fraction),
+        speed: segment.length / Math.max(1e-3, segment.duration)
+      };
+    }
+    function createDebugLine() {
+      const points = nodes.map((n) => new Vector3(n.x, n.y, n.z));
+      const geometry = new BufferGeometry().setFromPoints(points);
+      const material = new LineBasicMaterial({
+        color: "#F59E0B",
+        transparent: true,
+        opacity: 0.9
+      });
+      return new Line(geometry, material);
+    }
+    return {
+      nodes,
+      segments,
+      length: total,
+      duration,
+      sample,
+      createDebugLine,
+      colors: { RAW, AMBER, PALE, POLISHED, CLARIFIED, OIL }
+    };
+  }
+
   // assets/3d/particles.js
-  function createParticleFlowSystem(count = 160) {
-    const geom = new SphereGeometry(0.042, 10, 10);
-    const mat = new MeshStandardMaterial({
-      roughness: 0.1,
-      metalness: 0.15,
+  var STATE = Object.freeze({
+    OFF: "OFF",
+    READY: "READY",
+    RUNNING: "RUNNING",
+    PAUSED: "PAUSED"
+  });
+  var WATER_FRACTION = 0.92;
+  var SURFACE_PRIME_STRIDE = 6;
+  function mulberry32(seed) {
+    let value = seed >>> 0;
+    return function random() {
+      value |= 0;
+      value = value + 1831565813 | 0;
+      let t = Math.imul(value ^ value >>> 15, 1 | value);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function smoothstep2(min, max, value) {
+    const x = Math.max(0, Math.min(1, (value - min) / (max - min)));
+    return x * x * (3 - 2 * x);
+  }
+  function createParticleFlowSystem(count = 146) {
+    const route = createWaterRoute();
+    const random = mulberry32(11118531);
+    const geometry = new SphereGeometry(0.038, 8, 8);
+    const material = new MeshStandardMaterial({
+      roughness: 0.16,
+      metalness: 0.1,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthWrite: false
     });
-    const instancedMesh = new InstancedMesh(geom, mat, count);
+    const instancedMesh = new InstancedMesh(geometry, material, count);
     instancedMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    const colorRawInfluent = new Color("#78350F");
-    const colorStrained = new Color("#D97706");
-    const colorPolished = new Color("#0D9488");
-    const colorPurified = new Color("#28A7AC");
-    const colorOilSheen = new Color("#EAB308");
+    instancedMesh.frustumCulled = false;
+    instancedMesh.renderOrder = 3;
     const particles = [];
     const dummy = new Object3D();
     const color = new Color();
-    for (let i = 0; i < count; i++) {
-      const t = Math.random();
-      const speed = 0.14 + Math.random() * 0.06;
-      const startX = (Math.random() - 0.5) * 4.4;
-      const startZ = (Math.random() - 0.5) * 2.2;
-      const isOilFraction = Math.random() < 0.12;
+    const position = new Vector3();
+    for (let i = 0; i < count; i += 1) {
+      const isOil = i >= Math.floor(count * WATER_FRACTION);
+      const startX = (random() - 0.5) * (FOOTPRINT.width - 0.5);
+      const startZ = (random() - 0.5) * (FOOTPRINT.depth - 0.5);
+      const stagger = random() * 3.2;
       particles.push({
-        t,
-        speed,
+        index: i,
+        isOil,
         startX,
         startZ,
-        isOilFraction,
-        currentX: startX,
-        currentY: 1.6,
-        currentZ: startZ
+        phase: random() * Math.PI * 2,
+        speedScale: 0.88 + random() * 0.28,
+        stagger,
+        distance: -stagger,
+        isPrimeSeed: i % SURFACE_PRIME_STRIDE === 0,
+        trapped: false,
+        trapElapsed: 0,
+        oilStart: new Vector3(),
+        oilTarget: new Vector3(),
+        scale: 1
       });
+      instancedMesh.setColorAt(i, color.set("#78350F"));
     }
-    let active = false;
-    function evaluatePath(p, targetPos, targetColor) {
-      const t = p.t;
-      if (t < 0.55) {
-        const p1 = t / 0.55;
-        let yProgress = p1;
-        if (p1 < 0.2) {
-          yProgress = p1 * 1.2;
-        } else if (p1 < 0.5) {
-          yProgress = 0.24 + (p1 - 0.2) * 0.7;
-        } else {
-          yProgress = 0.45 + (p1 - 0.5) * 1.1;
-        }
-        const y = 1.6 - yProgress * 2.3;
-        const jitterX = Math.sin(p1 * 14 + p.startX * 2) * 0.04;
-        let x = p.startX + jitterX;
-        let z = p.startZ;
-        if (p1 > 0.65) {
-          const funnel = (p1 - 0.65) / 0.35;
-          z = MathUtils.lerp(p.startZ, 0, funnel * 0.85);
-        }
-        targetPos.set(x, y, z);
-        if (p.isOilFraction && p1 > 0.4) {
-          targetColor.copy(colorOilSheen);
-        } else if (p1 < 0.25) {
-          targetColor.copy(colorRawInfluent);
-        } else if (p1 < 0.6) {
-          targetColor.copy(colorRawInfluent).lerp(colorStrained, (p1 - 0.25) / 0.35);
-        } else {
-          targetColor.copy(colorStrained).lerp(colorPolished, (p1 - 0.6) / 0.4);
-        }
-      } else if (t < 0.72) {
-        const p2 = (t - 0.55) / 0.17;
-        const pipeStartX = p.startX * 0.3;
-        const pipeEndX = -1.75;
-        const x = MathUtils.lerp(pipeStartX, pipeEndX, p2);
-        const y = MathUtils.lerp(-0.72, -1.02, p2);
-        const z = Math.sin(p2 * Math.PI * 3) * 0.03;
-        targetPos.set(x, y, z);
-        if (p.isOilFraction) {
-          targetColor.copy(colorOilSheen);
-        } else {
-          targetColor.copy(colorPolished).lerp(colorPurified, p2);
-        }
-      } else {
-        const p3 = (t - 0.72) / 0.28;
-        if (p.isOilFraction) {
-          const oilX = -1.75 + Math.min(p3 * 1.4, 0.65);
-          const oilY = MathUtils.lerp(-1.02, -0.84, Math.min(p3 * 3, 1));
-          const oilZ = (Math.random() - 0.5) * 0.6;
-          targetPos.set(oilX, oilY, oilZ);
-          targetColor.copy(colorOilSheen);
-        } else {
-          let x, y, z;
-          if (p3 < 0.5) {
-            const bP = p3 / 0.5;
-            x = MathUtils.lerp(-1.75, -0.1, bP);
-            y = -1.15 + Math.sin(bP * Math.PI * 2.5) * 0.18;
-            z = Math.cos(bP * Math.PI * 2) * 0.15;
-            targetColor.copy(colorPolished).lerp(colorPurified, 0.7);
-          } else {
-            const tP = (p3 - 0.5) / 0.5;
-            x = MathUtils.lerp(0.1, 1.6, tP);
-            y = MathUtils.lerp(-0.95, -1.25, tP);
-            z = Math.sin(tP * 6 + p.startX) * 0.4;
-            targetColor.copy(colorPurified);
+    if (instancedMesh.instanceColor) {
+      instancedMesh.instanceColor.needsUpdate = true;
+    }
+    let state = STATE.OFF;
+    function resetParticle(particle) {
+      particle.distance = -particle.stagger;
+      particle.trapped = false;
+      particle.trapElapsed = 0;
+      particle.startX = (random() - 0.5) * (FOOTPRINT.width - 0.5);
+      particle.startZ = (random() - 0.5) * (FOOTPRINT.depth - 0.5);
+      particle.isPrimeSeed = particle.index % SURFACE_PRIME_STRIDE === 0;
+    }
+    function resetAll() {
+      particles.forEach(resetParticle);
+    }
+    function primeSurface() {
+      resetAll();
+      particles.forEach((particle) => {
+        particle.distance = particle.isPrimeSeed ? 0 : -1;
+      });
+      state = STATE.READY;
+      instancedMesh.visible = true;
+    }
+    function start() {
+      if (state === STATE.OFF || state === STATE.READY) {
+        if (state === STATE.OFF) resetAll();
+        particles.forEach((particle) => {
+          if (particle.distance > 0) {
+            particle.distance = -particle.stagger;
           }
-          targetPos.set(x, y, z);
-        }
+        });
       }
+      state = STATE.RUNNING;
+      instancedMesh.visible = true;
     }
-    function update(delta = 0.016) {
-      if (!active) return;
-      for (let i = 0; i < count; i++) {
-        const p = particles[i];
-        p.t += p.speed * delta;
-        if (p.t >= 1) {
-          p.t = p.t - 1;
-          p.startX = (Math.random() - 0.5) * 4.4;
-          p.startZ = (Math.random() - 0.5) * 2.2;
+    function pause() {
+      if (state === STATE.RUNNING) state = STATE.PAUSED;
+      instancedMesh.visible = true;
+    }
+    function stop() {
+      state = STATE.OFF;
+      resetAll();
+      instancedMesh.visible = false;
+    }
+    function setState(nextState) {
+      switch (nextState) {
+        case STATE.READY:
+          primeSurface();
+          break;
+        case STATE.RUNNING:
+          start();
+          break;
+        case STATE.PAUSED:
+          pause();
+          break;
+        case STATE.OFF:
+        default:
+          stop();
+          break;
+      }
+      return state;
+    }
+    function evaluateTrappedOil(particle, delta) {
+      particle.trapElapsed += delta;
+      const rise = smoothstep2(0, 1.3, particle.trapElapsed);
+      position.lerpVectors(particle.oilStart, particle.oilTarget, rise);
+      color.set("#EAB308");
+      if (particle.trapElapsed > 3.4) {
+        resetParticle(particle);
+        return { scale: 0 };
+      }
+      return {
+        scale: MathUtils.lerp(1.15, 1.45, rise)
+      };
+    }
+    function advanceParticle(particle, delta) {
+      const preview = route.sample(particle.distance, position, color);
+      particle.distance += preview.speed * particle.speedScale * delta;
+      if (particle.distance > route.length) {
+        resetParticle(particle);
+        return { scale: 0 };
+      }
+      const sample = route.sample(particle.distance, position, color);
+      if (particle.isOil && !particle.trapped && (sample.stage === "baffle-1" || sample.stage === "chamber-a")) {
+        particle.trapped = true;
+        particle.trapElapsed = 0;
+        particle.oilStart.copy(position);
+        particle.oilTarget.set(
+          SEPARATOR.chamberA.minX + 0.18 + random() * 0.32,
+          SEPARATOR.waterLevelY + 0.025,
+          (random() - 0.5) * 0.9
+        );
+      }
+      if (particle.trapped) {
+        return evaluateTrappedOil(particle, delta);
+      }
+      const lateralStrength = sample.lateral;
+      const jitter = lateralStrength > 0.02 ? Math.sin(particle.phase + particle.distance * 2.4) * 0.035 : 0;
+      position.x += particle.startX * lateralStrength + jitter;
+      position.z += particle.startZ * lateralStrength + jitter * 0.6;
+      let scale = 1;
+      if (particle.isOil) scale = 1.25;
+      if (particle.distance < 0) {
+        scale = 0;
+      } else if (particle.distance < 0.25) {
+        scale *= particle.distance / 0.25;
+      }
+      const remaining = route.length - particle.distance;
+      if (remaining < 0.45) {
+        scale *= Math.max(0, remaining / 0.45);
+      }
+      return { scale };
+    }
+    function renderParticle(particle, scale) {
+      const visible = scale > 1e-3;
+      dummy.position.copy(position);
+      dummy.scale.setScalar(visible ? scale : 1e-4);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      instancedMesh.setMatrixAt(particle.index, dummy.matrix);
+      instancedMesh.setColorAt(particle.index, color);
+    }
+    function renderReady() {
+      for (const particle of particles) {
+        if (!particle.isPrimeSeed) {
+          dummy.position.set(0, 0, 0);
+          dummy.scale.setScalar(1e-4);
+          dummy.updateMatrix();
+          instancedMesh.setMatrixAt(particle.index, dummy.matrix);
+          continue;
         }
-        evaluatePath(p, dummy.position, color);
-        let scale = 1;
-        if (p.t > 0.15 && p.t < 0.45) {
-          scale = 0.75;
-        } else if (p.t > 0.92) {
-          scale = (1 - p.t) / 0.08;
-        }
-        dummy.scale.setScalar(Math.max(scale, 0.01));
+        route.sample(0, position, color);
+        position.x += particle.startX;
+        position.z += particle.startZ;
+        dummy.position.copy(position);
+        dummy.scale.setScalar(1);
         dummy.updateMatrix();
-        instancedMesh.setMatrixAt(i, dummy.matrix);
-        instancedMesh.setColorAt(i, color);
+        instancedMesh.setMatrixAt(particle.index, dummy.matrix);
+        instancedMesh.setColorAt(particle.index, color);
       }
       instancedMesh.instanceMatrix.needsUpdate = true;
       if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
     }
-    function setActive(val) {
-      active = val;
-      instancedMesh.visible = val;
-      if (!val) {
-        dummy.scale.setScalar(0);
-        dummy.updateMatrix();
-        for (let i = 0; i < count; i++) {
-          instancedMesh.setMatrixAt(i, dummy.matrix);
-        }
-        instancedMesh.instanceMatrix.needsUpdate = true;
+    function renderPaused() {
+      instancedMesh.userData.lastRenderedState = STATE.PAUSED;
+    }
+    function update(delta = 0.016) {
+      if (state === STATE.READY) {
+        renderReady();
+        instancedMesh.userData.lastRenderedState = STATE.READY;
+        return;
       }
+      if (state === STATE.PAUSED) {
+        renderPaused();
+        return;
+      }
+      if (state !== STATE.RUNNING) return;
+      const clampedDelta = Math.min(delta, 0.05);
+      for (const particle of particles) {
+        const result = advanceParticle(particle, clampedDelta);
+        renderParticle(particle, result.scale);
+      }
+      instancedMesh.instanceMatrix.needsUpdate = true;
+      if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
+      instancedMesh.userData.lastRenderedState = STATE.RUNNING;
     }
     return {
       mesh: instancedMesh,
+      route,
       update,
-      setActive,
-      isActive: () => active
+      setState,
+      reset: stop,
+      primeSurface,
+      start,
+      pause,
+      stop,
+      getState: () => state,
+      getParticles: () => particles
     };
   }
 
+  // assets/3d/label-layout.js
+  var LABEL_HEIGHT = 30;
+  var LABEL_GAP = 8;
+  var LABEL_PADDING = 16;
+  function clamp2(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+  function resolveLabelLane(entries, {
+    viewportHeight,
+    labelHeight = LABEL_HEIGHT,
+    gap = LABEL_GAP,
+    padding = LABEL_PADDING
+  }) {
+    if (!entries.length) return entries;
+    const minY = padding;
+    const maxY = Math.max(minY, viewportHeight - padding - labelHeight);
+    const sorted = [...entries].sort((a, b) => a.anchorY - b.anchorY);
+    sorted.forEach((entry) => {
+      entry.desiredY = clamp2(entry.anchorY - labelHeight / 2, minY, maxY);
+    });
+    for (let i = 0; i < sorted.length; i += 1) {
+      const minAllowed = i === 0 ? minY : sorted[i - 1].labelY + labelHeight + gap;
+      sorted[i].labelY = Math.max(sorted[i].desiredY, minAllowed);
+    }
+    const last = sorted[sorted.length - 1];
+    const overflow = last.labelY - maxY;
+    if (overflow > 0) {
+      for (const entry of sorted) entry.labelY -= overflow;
+    }
+    for (let i = sorted.length - 2; i >= 0; i -= 1) {
+      const maxAllowed = sorted[i + 1].labelY - labelHeight - gap;
+      sorted[i].labelY = Math.min(sorted[i].labelY, maxAllowed);
+    }
+    for (const entry of sorted) {
+      entry.labelY = clamp2(entry.labelY, minY, maxY);
+    }
+    return sorted;
+  }
+  function partitionBySide(items, viewportWidth) {
+    const left = [];
+    const right = [];
+    for (const item of items) {
+      if (item.anchorX < viewportWidth * 0.5) {
+        left.push(item);
+      } else {
+        right.push(item);
+      }
+    }
+    return { left, right };
+  }
+
   // assets/3d/pin-projector.js
+  var MAX_PINS = 4;
+  var PIN_GAP = 8;
+  var EDGE_PADDING = 20;
+  var ANCHOR_INSET = 14;
   function createPinProjector(containerEl, camera, getOcclusionTargets) {
     let pinsContainer = document.getElementById("pins-overlay");
     if (!pinsContainer) {
@@ -21664,11 +23823,10 @@
       svgEl.setAttribute("aria-hidden", "true");
       pinsContainer.appendChild(svgEl);
     }
-    const MAX_PINS = 4;
     const pinElements = [];
     const svgPolylines = [];
     const svgAnchorDots = [];
-    for (let i = 0; i < MAX_PINS; i++) {
+    for (let i = 0; i < MAX_PINS; i += 1) {
       const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
       dot.setAttribute("r", "3.5");
       dot.setAttribute("class", "leader-dot");
@@ -21679,6 +23837,7 @@
       svgEl.appendChild(polyline);
       svgPolylines.push(polyline);
       const el = document.createElement("button");
+      el.type = "button";
       el.className = "hotspot-pin";
       el.dataset.pinId = i + 1;
       el.innerHTML = `
@@ -21690,11 +23849,25 @@
     }
     let currentPins = [];
     let currentLayerGroup = null;
+    let currentOccluders = [];
+    let currentLayer = null;
     let onPinSelectCallback = null;
+    let activePinId = null;
+    let activeFeature = null;
+    let pinsDirty = true;
+    const pinWidths = new Array(MAX_PINS).fill(180);
+    const pinHeights = new Array(MAX_PINS).fill(LABEL_HEIGHT);
     const raycaster = new Raycaster();
     const worldAnchor = new Vector3();
     const ndcVec = new Vector3();
     const rayDir = new Vector3();
+    const cameraDirection = new Vector3();
+    const projected = new Array(MAX_PINS).fill(null).map(() => ({
+      visible: false,
+      anchorX: 0,
+      anchorY: 0,
+      index: 0
+    }));
     pinElements.forEach((el) => {
       el.addEventListener("click", () => {
         const pinId = parseInt(el.dataset.pinId, 10);
@@ -21702,13 +23875,32 @@
         if (onPinSelectCallback) onPinSelectCallback(pinId);
       });
     });
-    function setPins(pins, layerGroup) {
-      currentPins = pins || [];
+    function clearFeatureHighlight() {
+      if (activeFeature && currentLayer && typeof currentLayer.setFeatureHighlight === "function") {
+        currentLayer.setFeatureHighlight(activeFeature, false);
+      }
+      activeFeature = null;
+    }
+    function applyFeatureHighlight(pin) {
+      if (!pin || !pin.feature) return;
+      if (currentLayer && typeof currentLayer.setFeatureHighlight === "function") {
+        currentLayer.setFeatureHighlight(pin.feature, true);
+        activeFeature = pin.feature;
+      }
+    }
+    function setPins(pins, layerGroup, occluders = [], layer = null) {
+      clearFeatureHighlight();
+      currentPins = (pins || []).slice(0, MAX_PINS);
       currentLayerGroup = layerGroup;
-      for (let i = 0; i < MAX_PINS; i++) {
+      currentOccluders = occluders || [];
+      currentLayer = layer;
+      pinsDirty = true;
+      for (let i = 0; i < MAX_PINS; i += 1) {
         if (i < currentPins.length) {
           const pin = currentPins[i];
-          pinElements[i].querySelector(".pin-tooltip").textContent = pin.name || `Point ${pin.id}`;
+          const tooltip = pinElements[i].querySelector(".pin-tooltip");
+          tooltip.textContent = pin.name || `Point ${pin.id}`;
+          tooltip.title = pin.name || "";
           pinElements[i].dataset.pinId = pin.id;
           pinElements[i].querySelector(".pin-marker").textContent = pin.id;
           pinElements[i].style.display = "flex";
@@ -21722,14 +23914,47 @@
       }
     }
     function highlightPin(id) {
+      activePinId = id;
       pinElements.forEach((el) => {
         el.classList.toggle("active", parseInt(el.dataset.pinId, 10) === id);
       });
-      for (let i = 0; i < MAX_PINS; i++) {
-        const isActive = parseInt(pinElements[i].dataset.pinId, 10) === id;
-        svgPolylines[i].classList.toggle("active", isActive);
-        svgAnchorDots[i].classList.toggle("active", isActive);
+      svgPolylines.forEach((line, index) => {
+        line.classList.toggle("active", parseInt(pinElements[index].dataset.pinId, 10) === id);
+      });
+      svgAnchorDots.forEach((dot, index) => {
+        dot.classList.toggle("active", parseInt(pinElements[index].dataset.pinId, 10) === id);
+      });
+      clearFeatureHighlight();
+      const pin = currentPins.find((item) => item.id === id);
+      applyFeatureHighlight(pin);
+    }
+    function measurePins() {
+      for (let i = 0; i < currentPins.length; i += 1) {
+        const el = pinElements[i];
+        pinWidths[i] = Math.max(120, el.offsetWidth || 180);
+        pinHeights[i] = Math.max(LABEL_HEIGHT, el.offsetHeight || LABEL_HEIGHT);
       }
+      pinsDirty = false;
+    }
+    function hideIndex(i) {
+      pinElements[i].classList.add("is-occluded");
+      pinElements[i].style.opacity = "0";
+      pinElements[i].style.pointerEvents = "none";
+      svgPolylines[i].style.opacity = "0";
+      svgAnchorDots[i].style.opacity = "0";
+    }
+    function showIndex(i, x, y, points, side) {
+      const el = pinElements[i];
+      el.classList.remove("is-occluded");
+      el.classList.toggle("is-left", side === "left");
+      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      el.style.opacity = "1";
+      el.style.pointerEvents = "auto";
+      svgAnchorDots[i].setAttribute("cx", projected[i].anchorX);
+      svgAnchorDots[i].setAttribute("cy", projected[i].anchorY);
+      svgAnchorDots[i].style.opacity = "1";
+      svgPolylines[i].setAttribute("points", points);
+      svgPolylines[i].style.opacity = "1";
     }
     function update() {
       if (!currentPins.length || !currentLayerGroup) {
@@ -21738,14 +23963,24 @@
       }
       const width = containerEl.clientWidth;
       const height = containerEl.clientHeight;
+      if (width < 2 || height < 2) return;
       svgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      const occlusionTargets = typeof getOcclusionTargets === "function" ? getOcclusionTargets() : [];
-      for (let i = 0; i < currentPins.length; i++) {
+      if (pinsDirty) measurePins();
+      camera.getWorldDirection(cameraDirection);
+      const occlusionTargets = currentOccluders.length > 0 ? currentOccluders : typeof getOcclusionTargets === "function" ? getOcclusionTargets() : [];
+      const visibleEntries = [];
+      for (let i = 0; i < currentPins.length; i += 1) {
         const pin = currentPins[i];
         worldAnchor.copy(pin.position);
         currentLayerGroup.localToWorld(worldAnchor);
-        const distToCamera = camera.position.distanceTo(worldAnchor);
-        rayDir.subVectors(worldAnchor, camera.position).normalize();
+        rayDir.subVectors(worldAnchor, camera.position);
+        if (rayDir.dot(cameraDirection) <= 0) {
+          projected[i].visible = false;
+          hideIndex(i);
+          continue;
+        }
+        const distToCamera = rayDir.length();
+        rayDir.normalize();
         raycaster.set(camera.position, rayDir);
         let isOccluded = false;
         if (occlusionTargets.length > 0) {
@@ -21756,36 +23991,55 @@
         }
         ndcVec.copy(worldAnchor).project(camera);
         if (ndcVec.z > 1 || isOccluded) {
-          pinElements[i].style.opacity = "0";
-          pinElements[i].style.pointerEvents = "none";
-          svgPolylines[i].style.opacity = "0";
-          svgAnchorDots[i].style.opacity = "0";
+          projected[i].visible = false;
+          hideIndex(i);
           continue;
         }
-        const x1 = (ndcVec.x * 0.5 + 0.5) * width;
-        const y1 = (-(ndcVec.y * 0.5) + 0.5) * height;
-        if (x1 < 20 || x1 > width - 20 || y1 < 20 || y1 > height - 20) {
-          pinElements[i].style.opacity = "0";
-          pinElements[i].style.pointerEvents = "none";
-          svgPolylines[i].style.opacity = "0";
-          svgAnchorDots[i].style.opacity = "0";
+        const anchorX = (ndcVec.x * 0.5 + 0.5) * width;
+        const anchorY = (-(ndcVec.y * 0.5) + 0.5) * height;
+        if (anchorX < 0 || anchorX > width || anchorY < 0 || anchorY > height) {
+          projected[i].visible = false;
+          hideIndex(i);
           continue;
         }
-        const isLeftSide = x1 < width * 0.5;
-        const elbowX = isLeftSide ? x1 - 32 : x1 + 32;
-        const elbowY = y1 - 22;
-        svgAnchorDots[i].setAttribute("cx", x1);
-        svgAnchorDots[i].setAttribute("cy", y1);
-        svgAnchorDots[i].style.opacity = "1";
-        svgPolylines[i].setAttribute("points", `${x1},${y1} ${elbowX},${elbowY}`);
-        svgPolylines[i].style.opacity = "1";
-        pinElements[i].style.transform = `translate3d(${elbowX}px, ${elbowY}px, 0)`;
-        pinElements[i].style.opacity = "1";
-        pinElements[i].style.pointerEvents = "auto";
+        projected[i].visible = true;
+        projected[i].anchorX = anchorX;
+        projected[i].anchorY = anchorY;
+        projected[i].index = i;
+        visibleEntries.push(projected[i]);
+      }
+      const { left, right } = partitionBySide(visibleEntries, width);
+      const maxHeight = Math.max(
+        LABEL_HEIGHT,
+        ...pinHeights.slice(0, currentPins.length)
+      );
+      resolveLabelLane(left, { viewportHeight: height, labelHeight: maxHeight, gap: PIN_GAP, padding: EDGE_PADDING });
+      resolveLabelLane(right, { viewportHeight: height, labelHeight: maxHeight, gap: PIN_GAP, padding: EDGE_PADDING });
+      for (const entry of [...left, ...right]) {
+        const i = entry.index;
+        const side = entry.anchorX < width * 0.5 ? "left" : "right";
+        const labelWidth = pinWidths[i];
+        const labelHeight = pinHeights[i];
+        const dir = side === "left" ? -1 : 1;
+        const labelX = side === "left" ? EDGE_PADDING : width - labelWidth - EDGE_PADDING;
+        const labelY = entry.labelY;
+        const markerX = side === "left" ? labelX + labelWidth - 12 : labelX + 12;
+        const markerY = labelY + labelHeight / 2;
+        const elbowX = entry.anchorX + dir * 28;
+        const approachX = markerX - dir * ANCHOR_INSET;
+        const points = [
+          `${entry.anchorX.toFixed(1)},${entry.anchorY.toFixed(1)}`,
+          `${elbowX.toFixed(1)},${entry.anchorY.toFixed(1)}`,
+          `${approachX.toFixed(1)},${markerY.toFixed(1)}`,
+          `${markerX.toFixed(1)},${markerY.toFixed(1)}`
+        ].join(" ");
+        showIndex(i, labelX, labelY, points, side);
       }
     }
     function hideAll() {
-      for (let i = 0; i < MAX_PINS; i++) {
+      clearFeatureHighlight();
+      for (let i = 0; i < MAX_PINS; i += 1) {
+        pinElements[i].classList.add("is-occluded");
         pinElements[i].style.opacity = "0";
         pinElements[i].style.pointerEvents = "none";
         svgPolylines[i].style.opacity = "0";
@@ -21799,7 +24053,8 @@
       onPinSelect: (cb) => {
         onPinSelectCallback = cb;
       },
-      hideAll
+      hideAll,
+      getActivePin: () => activePinId
     };
   }
 
@@ -21816,21 +24071,22 @@
     containmentCase,
     pinProjector,
     particleSystem,
-    flowController
+    flowController,
+    isFreeOrbit
   }) {
-    const assembledY = [];
-    const explodedY = [];
-    let currentY = 1.6;
-    layers.forEach((layer, idx) => {
-      assembledY[idx] = currentY;
-      currentY -= layer.layerHeight;
-    });
-    const explosionGap = 1.15;
-    layers.forEach((layer, idx) => {
-      explodedY[idx] = (3 - idx) * explosionGap;
-    });
-    const defaultCamPos = new Vector3(7.5, 5, 9.5);
-    const defaultTarget = new Vector3(0, 0, 0);
+    const assembledY = ASSEMBLED_Y;
+    const explodedY = EXPLODED_Y;
+    const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const defaultCamPos = new Vector3(
+      CAMERA_PRESETS.overview.position.x,
+      CAMERA_PRESETS.overview.position.y,
+      CAMERA_PRESETS.overview.position.z
+    );
+    const defaultTarget = new Vector3(
+      CAMERA_PRESETS.overview.target.x,
+      CAMERA_PRESETS.overview.target.y,
+      CAMERA_PRESETS.overview.target.z
+    );
     const currentCamPos = defaultCamPos.clone();
     const currentCamTarget = defaultTarget.clone();
     let activeSectionIndex = 0;
@@ -21839,6 +24095,16 @@
       layer.group.scale.set(1, 1, 1);
     });
     function animateTo(target, props) {
+      if (reducedMotion) {
+        const cleanProps2 = { ...props };
+        delete cleanProps2.onUpdate;
+        delete cleanProps2.duration;
+        delete cleanProps2.ease;
+        delete cleanProps2.delay;
+        Object.assign(target, cleanProps2);
+        if (props.onUpdate) props.onUpdate();
+        return null;
+      }
       if (gsap && typeof gsap.to === "function") {
         return gsap.to(target, props);
       }
@@ -21910,7 +24176,6 @@
       if (index === 0) {
         pinProjector.hideAll();
         containmentCase.setOpacity(1);
-        particleSystem.setActive(false);
         layers.forEach((layer, idx) => {
           animateTo(layer.group.position, { y: assembledY[idx], duration: 1.2, ease: "power2.out" });
           animateTo(layer.group.scale, { x: 1, y: 1, z: 1, duration: 0.8 });
@@ -21922,7 +24187,6 @@
         const activeLayerIdx = index - 1;
         const activeLayer = layers[activeLayerIdx];
         containmentCase.setOpacity(0);
-        particleSystem.setActive(false);
         layers.forEach((layer, idx) => {
           animateTo(layer.group.position, { y: explodedY[idx], duration: 1, ease: "power2.out" });
           if (idx === activeLayerIdx) {
@@ -21938,7 +24202,12 @@
         const targetCamPos = new Vector3(6.5, layerTargetY + 1.8, 7.8);
         const targetLookAt = new Vector3(0, layerTargetY, 0);
         animateCamera(targetCamPos, targetLookAt);
-        pinProjector.setPins(activeLayer.localPins, activeLayer.group);
+        pinProjector.setPins(
+          activeLayer.localPins,
+          activeLayer.group,
+          activeLayer.occluders || [],
+          activeLayer
+        );
       } else if (index === 8) {
         pinProjector.hideAll();
         containmentCase.setOpacity(0.7);
@@ -21948,12 +24217,25 @@
           layer.setHighlight(false);
           layer.setOpacity(1);
         });
-        const endCamPos = new Vector3(8, 4.5, 9);
-        const endTarget = new Vector3(0, -0.4, 0);
+        const endCamPos = new Vector3(
+          CAMERA_PRESETS.flow.position.x,
+          CAMERA_PRESETS.flow.position.y,
+          CAMERA_PRESETS.flow.position.z
+        );
+        const endTarget = new Vector3(
+          CAMERA_PRESETS.flow.target.x,
+          CAMERA_PRESETS.flow.target.y,
+          CAMERA_PRESETS.flow.target.z
+        );
         animateCamera(endCamPos, endTarget);
       }
     }
     function animateCamera(targetPos, targetLookAt, duration = 1.1) {
+      if (isFreeOrbit && isFreeOrbit()) {
+        currentCamPos.copy(camera.position);
+        currentCamTarget.copy(controls ? controls.target : currentCamTarget);
+        return;
+      }
       animateTo(currentCamPos, {
         x: targetPos.x,
         y: targetPos.y,
@@ -21979,77 +24261,100 @@
     function jumpToSection(idx) {
       const targetEl = document.querySelector(`.narrative-section[data-section="${idx}"]`);
       if (targetEl) {
-        targetEl.scrollIntoView({ behavior: "smooth" });
+        targetEl.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
       }
+    }
+    function cancelCameraTweens() {
+      if (gsap && typeof gsap.killTweensOf === "function") {
+        gsap.killTweensOf(currentCamPos);
+        gsap.killTweensOf(currentCamTarget);
+      }
+    }
+    function syncCameraState() {
+      cancelCameraTweens();
+      currentCamPos.copy(camera.position);
+      currentCamTarget.copy(controls ? controls.target : currentCamTarget);
     }
     return {
       activateSection,
       jumpToSection,
+      cancelCameraTweens,
+      syncCameraState,
       getActiveSection: () => activeSectionIndex
     };
   }
 
   // assets/3d/flow-controller.js
-  var FLOW_STATE = {
+  var FLOW_STATE = Object.freeze({
     OFF: "OFF",
     READY: "READY",
     RUNNING: "RUNNING",
     PAUSED: "PAUSED"
-  };
+  });
   function createFlowController({ onStateChange } = {}) {
     let currentState = FLOW_STATE.OFF;
     let currentSection = 0;
     const listeners = /* @__PURE__ */ new Set();
-    if (onStateChange) {
+    if (typeof onStateChange === "function") {
       listeners.add(onStateChange);
     }
-    function notify(prevState) {
-      listeners.forEach((fn) => {
+    function notify(previousState) {
+      const snapshot = {
+        state: currentState,
+        previousState,
+        section: currentSection
+      };
+      listeners.forEach((listener) => {
         try {
-          fn(currentState, prevState, currentSection);
-        } catch (err) {
-          console.error("[FlowController] Error in subscriber:", err);
+          listener(snapshot);
+        } catch (error) {
+          console.error("[FlowController] Subscriber failed:", error);
         }
       });
     }
-    function setSection(index, jumpToSectionFn) {
-      const prev = currentState;
+    function setSection(index) {
+      const previousState = currentState;
       currentSection = index;
-      if (index !== 8) {
-        currentState = FLOW_STATE.OFF;
-      } else {
+      if (index === 8) {
         if (currentState === FLOW_STATE.OFF) {
           currentState = FLOW_STATE.READY;
         }
-      }
-      if (currentState !== prev) {
-        notify(prev);
-      }
-    }
-    function toggleFlow(jumpToSectionFn) {
-      const prev = currentState;
-      if (currentSection !== 8) {
-        if (typeof jumpToSectionFn === "function") {
-          jumpToSectionFn(8);
-        }
-        currentSection = 8;
-        currentState = FLOW_STATE.RUNNING;
       } else {
-        if (currentState === FLOW_STATE.READY || currentState === FLOW_STATE.PAUSED) {
-          currentState = FLOW_STATE.RUNNING;
-        } else if (currentState === FLOW_STATE.RUNNING) {
-          currentState = FLOW_STATE.PAUSED;
-        } else {
-          currentState = FLOW_STATE.RUNNING;
-        }
+        currentState = FLOW_STATE.OFF;
       }
-      notify(prev);
+      if (currentState !== previousState) {
+        notify(previousState);
+      }
       return currentState;
     }
-    function subscribe(fn) {
-      listeners.add(fn);
-      fn(currentState, null, currentSection);
-      return () => listeners.delete(fn);
+    function toggleFlow(jumpToSection) {
+      if (currentSection !== 8) {
+        if (typeof jumpToSection === "function") {
+          jumpToSection(8);
+        }
+        return currentState;
+      }
+      const previousState = currentState;
+      if (currentState === FLOW_STATE.READY || currentState === FLOW_STATE.PAUSED) {
+        currentState = FLOW_STATE.RUNNING;
+      } else if (currentState === FLOW_STATE.RUNNING) {
+        currentState = FLOW_STATE.PAUSED;
+      } else {
+        currentState = FLOW_STATE.READY;
+      }
+      if (currentState !== previousState) {
+        notify(previousState);
+      }
+      return currentState;
+    }
+    function subscribe(listener) {
+      listeners.add(listener);
+      listener({
+        state: currentState,
+        previousState: null,
+        section: currentSection
+      });
+      return () => listeners.delete(listener);
     }
     return {
       getState: () => currentState,
@@ -22059,6 +24364,98 @@
       subscribe,
       FLOW_STATE
     };
+  }
+
+  // assets/3d/flow-hud.js
+  var COPY = Object.freeze({
+    [FLOW_STATE.OFF]: {
+      label: "Go to Flow Test",
+      title: "Jump to the full treatment-train flow test",
+      status: "Flow: Off",
+      dot: ""
+    },
+    [FLOW_STATE.READY]: {
+      label: "Start Water Flow",
+      title: "Show water moving through the full treatment path",
+      status: "Flow: Ready",
+      dot: "is-ready"
+    },
+    [FLOW_STATE.RUNNING]: {
+      label: "Pause Water Flow",
+      title: "Pause the water-flow simulation",
+      status: "Flow: Running",
+      dot: "is-running"
+    },
+    [FLOW_STATE.PAUSED]: {
+      label: "Resume Water Flow",
+      title: "Resume the water-flow simulation",
+      status: "Flow: Paused",
+      dot: "is-paused"
+    }
+  });
+  function createFlowHud({ button, statusText, statusDot } = {}) {
+    function update({ state, section }) {
+      const copy = COPY[state] || COPY[FLOW_STATE.OFF];
+      const atFlowStage = section === 8;
+      const label = state === FLOW_STATE.OFF && !atFlowStage ? COPY[FLOW_STATE.OFF].label : copy.label;
+      if (button) {
+        const labelEl = button.querySelector(".btn-label");
+        if (labelEl) {
+          labelEl.textContent = label;
+        } else {
+          button.textContent = label;
+        }
+        button.classList.toggle("is-active", state === FLOW_STATE.RUNNING);
+        button.setAttribute("aria-pressed", state === FLOW_STATE.RUNNING ? "true" : "false");
+        button.dataset.flowState = state;
+        button.title = copy.title;
+      }
+      if (statusText) {
+        statusText.textContent = copy.status;
+      }
+      if (statusDot) {
+        statusDot.className = `ctrl-indicator ${copy.dot}`.trim();
+      }
+    }
+    return { update };
+  }
+
+  // assets/3d/flow-cutaway.js
+  function createFlowCutaway({ camera, controls, focusPoint = new Vector3(0, -0.35, 0) }) {
+    const plane = new Plane(new Vector3(0, 0, -1), 0);
+    const cameraDirection = new Vector3();
+    let enabled = false;
+    function setEnabled(value) {
+      enabled = Boolean(value);
+    }
+    function update() {
+      if (!enabled) return;
+      const target = controls ? controls.target : focusPoint;
+      cameraDirection.subVectors(camera.position, target).normalize();
+      plane.normal.copy(cameraDirection).negate();
+      plane.constant = -plane.normal.dot(focusPoint);
+    }
+    function getPlanes() {
+      return enabled ? [plane] : [];
+    }
+    return {
+      plane,
+      setEnabled,
+      update,
+      getPlanes,
+      isEnabled: () => enabled
+    };
+  }
+  function applyClippingToObject(root, planes, exclude = /* @__PURE__ */ new Set()) {
+    root.traverse((object) => {
+      if (!object.isMesh || !object.material) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material || exclude.has(material)) continue;
+        material.clippingPlanes = planes;
+        material.needsUpdate = true;
+      }
+    });
   }
 
   // assets/3d/main.js
@@ -22109,20 +24506,32 @@
     const prototypeGroup = new Group();
     prototypeGroup.name = "AquaPave_Assembly";
     scene.add(prototypeGroup);
-    const layer1 = createLayer1();
-    const layer2 = createLayer2();
-    const layer3 = createLayer3();
-    const layer4 = createLayer4();
-    const layer5 = createLayer5();
-    const layer6 = createLayer6();
-    const layer7 = createLayer7();
+    const layer1 = createLayer1(layerDimensions(0));
+    const layer2 = createLayer2(layerDimensions(1));
+    const layer3 = createLayer3(layerDimensions(2));
+    const layer4 = createLayer4(layerDimensions(3));
+    const layer5 = createLayer5(layerDimensions(4));
+    const layer6 = createLayer6(layerDimensions(5));
+    const layer7 = createLayer7({
+      width: SEPARATOR.width,
+      depth: SEPARATOR.depth,
+      height: SEPARATOR.height
+    });
     const layers = [layer1, layer2, layer3, layer4, layer5, layer6, layer7];
     layers.forEach((layer) => prototypeGroup.add(layer.group));
-    const containmentCase = createContainmentCase();
+    const containmentCase = createContainmentCase({
+      width: CASING.width,
+      depth: CASING.depth,
+      height: CASING.height
+    });
+    containmentCase.group.position.y = CASING.centerY;
     prototypeGroup.add(containmentCase.group);
-    const particleSystem = createParticleFlowSystem(150);
+    const particleSystem = createParticleFlowSystem(146);
     prototypeGroup.add(particleSystem.mesh);
-    particleSystem.setActive(false);
+    const debugParams = new URLSearchParams(window.location.search);
+    if (debugParams.get("debug") === "3d") {
+      prototypeGroup.add(particleSystem.route.createDebugLine());
+    }
     const pinProjector = createPinProjector(
       canvasContainer,
       camera,
@@ -22149,6 +24558,22 @@
       }
     });
     const flowController = createFlowController();
+    const cutaway = createFlowCutaway({ camera, controls });
+    const cutawayBadge = document.getElementById("cutaway-badge");
+    function applyFlowClipping(enabled) {
+      cutaway.setEnabled(enabled);
+      cutaway.update();
+      const planes = cutaway.getPlanes();
+      layers.forEach((layer) => {
+        if (typeof layer.setFlowClipping === "function") {
+          layer.setFlowClipping(planes);
+        } else {
+          applyClippingToObject(layer.group, planes);
+        }
+      });
+      applyClippingToObject(containmentCase.group, planes);
+      if (cutawayBadge) cutawayBadge.hidden = !enabled;
+    }
     const scrollytelling = createScrollytellingController({
       camera,
       controls,
@@ -22156,29 +24581,19 @@
       containmentCase,
       pinProjector,
       particleSystem,
-      flowController
+      flowController,
+      isFreeOrbit: sceneManager.isFreeOrbit
     });
     const btnToggleFlow = document.getElementById("toggle-flow");
-    flowController.subscribe((state) => {
-      particleSystem.setActive(state === FLOW_STATE.RUNNING);
-      if (!btnToggleFlow) return;
-      if (state === FLOW_STATE.RUNNING) {
-        btnToggleFlow.classList.add("is-active");
-        btnToggleFlow.setAttribute("aria-pressed", "true");
-        btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-running" aria-hidden="true"></span><span>Pause Flow</span>';
-      } else if (state === FLOW_STATE.PAUSED) {
-        btnToggleFlow.classList.remove("is-active");
-        btnToggleFlow.setAttribute("aria-pressed", "false");
-        btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-paused" aria-hidden="true"></span><span>Resume Flow</span>';
-      } else if (state === FLOW_STATE.READY) {
-        btnToggleFlow.classList.remove("is-active");
-        btnToggleFlow.setAttribute("aria-pressed", "false");
-        btnToggleFlow.innerHTML = '<span class="ctrl-indicator is-ready" aria-hidden="true"></span><span>Start Water Flow</span>';
-      } else {
-        btnToggleFlow.classList.remove("is-active");
-        btnToggleFlow.setAttribute("aria-pressed", "false");
-        btnToggleFlow.innerHTML = '<span class="ctrl-indicator" aria-hidden="true"></span><span>Simulate Flow</span>';
-      }
+    const flowHud = createFlowHud({
+      button: btnToggleFlow,
+      statusText: document.getElementById("flow-status-text"),
+      statusDot: document.getElementById("flow-status-dot")
+    });
+    flowController.subscribe(({ state, section }) => {
+      particleSystem.setState(state);
+      flowHud.update({ state, section });
+      applyFlowClipping(state !== "OFF");
     });
     if (btnToggleFlow) {
       btnToggleFlow.addEventListener("click", () => {
@@ -22189,11 +24604,23 @@
     if (btnToggleOrbit) {
       btnToggleOrbit.addEventListener("click", () => {
         const nowActive = !sceneManager.isFreeOrbit();
+        if (nowActive) {
+          scrollytelling.syncCameraState();
+        }
         sceneManager.setFreeOrbit(nowActive);
         btnToggleOrbit.classList.toggle("is-active", nowActive);
         btnToggleOrbit.setAttribute("aria-pressed", nowActive ? "true" : "false");
+        btnToggleOrbit.title = nowActive ? "Return camera control to the scroll story" : "Enable free 360\xB0 model rotation";
         const label = nowActive ? "Lock Timeline" : "360\xB0 Orbit";
-        btnToggleOrbit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>${label}</span>`;
+        const labelEl = btnToggleOrbit.querySelector(".btn-label");
+        if (labelEl) {
+          labelEl.textContent = label;
+        } else {
+          btnToggleOrbit.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>${label}</span>`;
+        }
+        if (!nowActive) {
+          scrollytelling.activateSection(scrollytelling.getActiveSection());
+        }
       });
     }
     document.querySelectorAll("[data-jump]").forEach((btn) => {
@@ -22207,10 +24634,15 @@
     function animate() {
       requestAnimationFrame(animate);
       const delta = clock.getDelta();
+      const elapsed = clock.elapsedTime;
       particleSystem.update(delta);
+      layers.forEach((layer) => {
+        if (typeof layer.update === "function") layer.update(elapsed);
+      });
       if (controls && sceneManager.isFreeOrbit()) {
         controls.update();
       }
+      cutaway.update();
       pinProjector.update();
       renderer.render(scene, camera);
       if (firstFrame) {

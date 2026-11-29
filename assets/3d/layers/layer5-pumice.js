@@ -33,29 +33,39 @@ export function createLayer5(dimensions = { width: 5.0, depth: 3.0, height: 0.8 
 
   // Exact 3D Pin Placement from Addendum
   const localPins = [
-    { id: 1, name: 'Vesicular Volcanic Pumice Matrix', position: new THREE.Vector3(-1.4, 0, D / 2) },
-    { id: 2, name: 'Heavy Metal Cation Exchange Sites', position: new THREE.Vector3(0.3, H / 2, -0.2) },
-    { id: 3, name: 'Locally Sourced Low-Cost Media (SDG 1 & 9)', position: new THREE.Vector3(W / 2, 0, 0.5) }
+    { id: 1, feature: 'pumice', name: 'Vesicular Volcanic Pumice Matrix', position: new THREE.Vector3(-1.4, 0, D / 2) },
+    { id: 2, feature: 'metals', name: 'Heavy Metal Cation Exchange Sites', position: new THREE.Vector3(0.3, H / 2, -0.2) },
+    { id: 3, feature: 'local-media', name: 'Locally Sourced Low-Cost Media (SDG 1 & 9)', position: new THREE.Vector3(W / 2, 0, 0.5) }
   ];
 
   function setHighlight(active) {
-    if (active) {
-      material.emissive = new THREE.Color('#28A7AC');
-      material.emissiveIntensity = 0.25;
-      material.opacity = 1.0;
-    } else {
-      material.emissive = new THREE.Color(0x000000);
-      material.emissiveIntensity = 0;
-      material.opacity = 0.22;
-    }
+    material.emissive = new THREE.Color(active ? '#28A7AC' : '#000000');
+    material.emissiveIntensity = active ? 0.25 : 0;
+  }
+
+  function setFeatureHighlight(featureId, active) {
+    if (!['pumice', 'metals', 'local-media'].includes(featureId)) return;
+    setHighlight(active);
+  }
+
+  function setOpacity(value) {
+    material.opacity = value;
+  }
+
+  function setFlowClipping(planes) {
+    material.clippingPlanes = planes;
+    material.needsUpdate = true;
   }
 
   return {
     group,
     mesh,
     localPins,
+    occluders: [mesh],
     setHighlight,
-    setOpacity: (val) => { material.opacity = val; },
+    setFeatureHighlight,
+    setOpacity,
+    setFlowClipping,
     layerHeight: H
   };
 }

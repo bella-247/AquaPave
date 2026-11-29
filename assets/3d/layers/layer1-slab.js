@@ -7,7 +7,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createConcreteTexture } from '../textures.js';
 
-export function createLayer1(dimensions = { width: 5.0, depth: 3.0, height: 0.75 }) {
+export function createLayer1(dimensions = { width: 5.0, depth: 3.0, height: 0.8 }) {
   const { width: W, depth: D, height: H } = dimensions;
   const group = new THREE.Group();
   group.name = 'Layer1_PerviousSlab';
@@ -60,29 +60,44 @@ export function createLayer1(dimensions = { width: 5.0, depth: 3.0, height: 0.75
 
   // Exact 3D Pin Placement from Addendum
   const localPins = [
-    { id: 1, name: 'Pore Matrix (15%–35% Voids)', position: new THREE.Vector3(-1.2, H / 2, 0.4) },
-    { id: 2, name: 'Alkaline Buffering (pH 8.0–9.5)', position: new THREE.Vector3(0.5, 0, D / 2) },
-    { id: 3, name: '2%–5% Slope & Perimeter Seal', position: new THREE.Vector3(W / 2, H / 2, -0.5) }
+    { id: 1, feature: 'pores', name: 'Pore Matrix (15%–35% Voids)', position: new THREE.Vector3(-1.2, H / 2, 0.4) },
+    { id: 2, feature: 'ph', name: 'Alkaline Buffering (pH 8.0–9.5)', position: new THREE.Vector3(0.5, 0, D / 2) },
+    { id: 3, feature: 'slope', name: '2%–5% Slope & Perimeter Seal', position: new THREE.Vector3(W / 2, H / 2, -0.5) }
   ];
 
+  const materials = [material, curbMat];
+
   function setHighlight(active) {
-    if (active) {
-      material.emissive = new THREE.Color('#0D7377');
-      material.emissiveIntensity = 0.25;
-      material.opacity = 1.0;
-    } else {
-      material.emissive = new THREE.Color(0x000000);
-      material.emissiveIntensity = 0;
-      material.opacity = 0.22;
-    }
+    material.emissive = new THREE.Color(active ? '#0D7377' : '#000000');
+    material.emissiveIntensity = active ? 0.25 : 0;
+  }
+
+  function setFeatureHighlight(featureId, active) {
+    if (!['pores', 'ph', 'slope'].includes(featureId)) return;
+    setHighlight(active);
+  }
+
+  function setOpacity(value) {
+    material.opacity = value;
+    curbMat.opacity = value * 0.85;
+  }
+
+  function setFlowClipping(planes) {
+    materials.forEach((mat) => {
+      mat.clippingPlanes = planes;
+      mat.needsUpdate = true;
+    });
   }
 
   return {
     group,
     mesh,
     localPins,
+    occluders: [mesh, curbMesh],
     setHighlight,
-    setOpacity: (val) => { material.opacity = val; curbMat.opacity = val * 0.85; },
+    setFeatureHighlight,
+    setOpacity,
+    setFlowClipping,
     layerHeight: H
   };
 }
